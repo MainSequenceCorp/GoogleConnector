@@ -1,0 +1,5 @@
+from metatables.migrations.env import run_mainsequence_alembic_env
+
+from src.oauth_migrations import migration
+
+run_mainsequence_alembic_env(default_provider=migration)

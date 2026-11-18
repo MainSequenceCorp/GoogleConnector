@@ -1,31 +1,82 @@
-# googleconnector
+# Google Workspace connector
 
+This connector owns Google Workspace consent and the Google API reads for
+Contacts, Calendar, and Gmail under ERP ADRs 0002 and 0003. It issues
+purpose-bound review claims and validates the active grant before reads.
+CRM owns record review, email publication, sync enrollment, and governed writes. [Connector ADR 0001](docs/adr/0001-connector-owned-oauth.md)
+describes the OAuth registration and its encryption boundary.
 
+## Local Google Workspace
 
-## Quickstart
+The checkout targets GoogleConnector's `main` branch in the Main Sequence
+Production Environment. For pre-deployment verification, run GoogleConnector,
+ERP Settings and CRM against the same isolated MetaTables local SQLite DataSource. Configure these variables
+before running the migration, OAuth registration, or launcher.
 
+| Variable | Local value |
+| --- | --- |
+| `ERP_USER_PREFERENCES_DATA_SOURCE_UID` | The verified ready SQLite DataSource UID. |
+| `ERP_USER_PREFERENCES_LOCAL_SCOPE_UID` | The ERP Settings local Environment UID. Defaults to the DataSource UID. |
+| `ERP_GOOGLE_CONTACTS_LOCAL_ENABLED` | `1` to select the explicit loopback launcher. |
+| `ERP_GOOGLE_CONTACTS_INSTALLATION_UID` | Same installation UUID as ERP Settings and CRM. |
+| `ERP_GOOGLE_CONTACTS_CONNECTOR_RELEASE_UID`, `ERP_GOOGLE_CONTACTS_CRM_RELEASE_UID` | The configured connector and CRM target UUIDs used throughout the pilot. |
+| `ERP_GOOGLE_CONTACTS_CRM_LOCAL_ORIGIN`, `ERP_GOOGLE_CONTACTS_SETTINGS_LOCAL_ORIGIN` | Exact loopback HTTP origins of the two local peers. |
+| `ERP_GOOGLE_CONTACTS_LOCAL_TOKEN` | The independently generated local peer token shared with those two peers. |
+| `ERP_GOOGLE_CONNECTOR_REQUEST_PUBLIC_KEY` | PEM Ed25519 public key for the CRM release's signed Gmail requests. Store the matching private key in the CRM runtime. |
+| `GOOGLE_CONNECTOR_ENCRYPTION_KEY` | Local runtime key material, 32 bytes encoded in URL-safe base64. Keep it stable for this private test DataSource. |
 
+Run the migration explicitly. The local provisioning command reads one
+JSON object from standard input with `client_id`, `client_secret` and
+`redirect_uri` fields. Supply the approved registration with a registered loopback callback from a
+private input source. The command inserts one immutable row for the
+installation and prints only the outcome.
 
-```bash
-# from the repo root
-pip install -e .
-# or, if uv is available:
-uv pip install -e .
+```sh
+uv sync --locked
+.venv/bin/python -m src.oauth_migrate
+.venv/bin/python -m src.oauth_provision < /path/to/private-google-oauth.json
+.venv/bin/python -m uvicorn api.app.local:app --host 127.0.0.1 --port 38801 --no-access-log
 ```
 
-The scaffold intentionally does not generate `requirements.txt` or `uv.lock`.
-Dependency policy belongs to the code repository and can be added explicitly when needed.
+Use the port and path registered in Google Cloud for the OAuth client. The
+existing registration stored in Production was verified to accept
+`http://127.0.0.1:38641/extensions/google/oauth/callback/`. The supported callback is
+`/integrations/google-workspace/oauth/callback/`. A local launcher can also
+receive an already registered `/extensions/google/oauth/callback/` URI
+on its own port. Google checks the exact redirect URI. When using port
+38641 for GoogleConnector, start the CRM destination on a separate port. The
+CRM Base-adoption launcher accepts `--port 38640`. Point
+`ERP_GOOGLE_CONTACTS_CRM_LOCAL_ORIGIN` and the ERP Vite
+`CRM_LOCAL_API_ORIGIN` at the CRM listener.
+[Google OAuth web server guide](https://developers.google.com/identity/protocols/oauth2/web-server)
 
-## FastAPI application
+ERP **Settings → Connectors** offers separate access controls for Google Contacts,
+Gmail, and Calendar. Connect the Google account as each scope is needed.
+Additional access must come from the same Google account and preserve scopes
+already granted. Calendar list access is optional. A person with Calendar event
+access can enter a calendar ID when listing is unavailable.
 
-The starter API is [api/app/main.py](api/app/main.py). Its location is part of
-the Main Sequence discovery contract: deployable FastAPI applications use
-`api/<name>/main.py` from the CodeRepository root. Keep the application under `api/` so
-CodeRepository resource discovery can find it and associate it with the pushed Git
-commit used by the CodeRepository image.
+A Google account has one shared consent grant per connector installation.
+Disconnect closes all of that grant's CRM fences before Google revocation.
+Settings reports pending and offers retry if CRM is unavailable. Retry resumes
+the same saved closure after a service restart.
 
-Run the starter locally from the CodeRepository root:
+Gmail review and publication use message IDs, exact CRM context, audience, and
+content fingerprints. The connector verifies a short-lived CRM workload
+signature on each read. Sync also checks the current CRM enrollment before
+retrieving the selected thread's eligible message bodies. The connector's API
+never returns raw Google credential material.
 
-```bash
-uvicorn api.app.main:app --host 127.0.0.1 --port 8001
+
+## Verification
+
+```sh
+.venv/bin/python -m unittest tests.test_contacts_pilot tests.test_workspace_provider
 ```
+
+The fixture app under `tests/` provides a bounded mock Google People
+response for compatibility checks. The end-to-end local runner in the CRM API
+checkout exercises the Settings, connector, and CRM APIs with MetaTables SQLite. Its provider fixture exchanges
+a code, verifies a signed test ID token, and exercises Google refresh and
+revoke handling. Live Google consent requires an approved registration with the exact
+loopback callback and a Google account that can authorize the selected Google APIs.
