@@ -33,11 +33,11 @@ from src.release_reads import GmailReleaseReads
 
 BINDING = CONTACTS_BINDING
 ADMISSION = "/api/erp/v1/integrations/{binding}/admission/"
-FENCE = "/api/crm/v1/intake/google/fence/"
+FENCE = "/api/crm/v1/intake/grants/"
 REDEEM = "/api/connector/v1/claims/redeem/"
 READS = "/api/connector/v1/reads/"
 GMAIL_CORRESPONDENTS = "gmail.correspondents"
-GMAIL_SELECTION = "/api/crm/v1/intake/gmail/selection/"
+GMAIL_SELECTION = "/api/crm/v1/intake/email/selection/"
 PEER_HEADER = "x-erp-connector-local-token"
 
 
@@ -165,20 +165,32 @@ class ERPReleasePeers:
             # Neither policy outages nor missing acknowledgements admit activity.
             return None
 
-    def may_use(self, binding: Binding, actor: UUID) -> bool:
+    def may_use(self, binding: Binding, actor: UUID) -> int:
         result = self._post(
             self.settings_local_origin,
             self.settings_release_uid,
             ADMISSION.format(binding=binding.key),
             {"actor_uid": str(actor)},
         )
-        return bool(
+        if (
             result
             and result.get("binding") == binding.key
             and result.get("environment_uid") == str(binding.environment_uid)
             and result.get("installation_uid") == str(binding.installation_uid)
             and type(result.get("policy_version")) is int
-        )
+            and type(result.get("binding_generation")) is int
+            and result["binding_generation"] > 0
+        ):
+            return result["binding_generation"]
+        return 0
+
+    def deliver(self, binding, actor, generation, items):
+        result = self._post(self.settings_local_origin, self.settings_release_uid,
+            f"/api/erp/v1/integrations/{binding.key}/evidence/", {
+                "actor_uid": str(actor), "installation_uid": str(binding.installation_uid),
+                "binding_generation": generation, "items": items,
+            })
+        return result if result and result.get("accepted") == len(items) else None
 
     def fence(self, *, release_uid: UUID, local_origin: str | None, data: dict) -> bool:
         result = self._post(local_origin, release_uid, FENCE, data)
@@ -204,6 +216,10 @@ class WorkspaceSources:
     calendar_provider: GoogleCalendar
     correspondents: ContactsPilot
     gmail_reads: GmailReleaseReads
+
+
+class MissingOAuthRegistration(RuntimeError):
+    """The connector has no registered OAuth client for this installation."""
 
 
 def services(*, local: bool, google_http=None, verify_token=None):
@@ -256,7 +272,7 @@ def services(*, local: bool, google_http=None, verify_token=None):
     store = OAuthStore(environment, binding.installation_uid, local_source=source)
     registration = store.get_client()
     if not registration:
-        raise RuntimeError(
+        raise MissingOAuthRegistration(
             "The connector OAuth application is not registered in private storage"
         )
     provider = google_http if google_http is not None else http
@@ -276,7 +292,7 @@ def services(*, local: bool, google_http=None, verify_token=None):
         binding,
         GooglePeopleContacts(provider),
         find_active_grant=lifecycle.active_grant,
-        may_use=peers.may_use,
+        may_use=peers.may_use, deliver_evidence=peers.deliver,
         sealing_key=key,
         access_token=lifecycle.refresh,
         open_fence=lifecycle.open_fence,
@@ -286,7 +302,7 @@ def services(*, local: bool, google_http=None, verify_token=None):
     workspace = WorkspaceSources(
         calendar=ContactsPilot(
             replace(binding, key=CALENDAR_BINDING, workflow="review-calendar-interaction"),
-            None, find_active_grant=lifecycle.active_grant, may_use=peers.may_use,
+            None, find_active_grant=lifecycle.active_grant, may_use=peers.may_use, deliver_evidence=peers.deliver,
             sealing_key=key, capability=CALENDAR_CAPABILITY, required_scope=CALENDAR_SCOPE,
             read_page=calendar.page,
             access_token=partial(lifecycle.refresh, scope=CALENDAR_SCOPE),
@@ -295,7 +311,7 @@ def services(*, local: bool, google_http=None, verify_token=None):
         calendar_provider=calendar,
         correspondents=ContactsPilot(
             replace(binding, key=GMAIL_BINDING, workflow="review-gmail-correspondent"),
-            None, find_active_grant=lifecycle.active_grant, may_use=peers.may_use,
+            None, find_active_grant=lifecycle.active_grant, may_use=peers.may_use, deliver_evidence=peers.deliver,
             sealing_key=key, capability=GMAIL_CORRESPONDENTS, required_scope=GMAIL_SCOPE,
             read_page=gmail.correspondents,
             access_token=partial(lifecycle.refresh, scope=GMAIL_SCOPE),

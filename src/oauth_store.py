@@ -3,7 +3,8 @@
 from functools import cached_property
 from uuid import UUID, uuid4
 
-from metatables import MetaTable, MetaTableTransactionGuardError, get_runtime_status
+from erp_connector_base.migrations import require_local_source
+from metatables import MetaTable, MetaTableTransactionGuardError
 from metatables.compiled_sql.v1 import (
     GuardedStatement,
     compile_sqlalchemy_statement,
@@ -28,24 +29,6 @@ client = OAuthClient.__table__
 
 class LifecycleConflict(Exception):
     """Another connector request changed the saved authorization state."""
-
-
-def require_local_source(expected: UUID):
-    state = get_runtime_status()
-    source = state.get("data_source") or {}
-    bootstrap = state.get("bootstrap") or {}
-    if not (
-        state.get("local_mode") is True
-        and state.get("dialect") == "sqlite"
-        and source.get("class_type") == "sqlite"
-        and source.get("uid") == str(expected)
-        and bootstrap.get("status") == "ready"
-        and bootstrap.get("active") is True
-        and not state.get("data_source_error")
-    ):
-        raise RuntimeError(
-            "Connector requires the configured ready local SQLite DataSource"
-        )
 
 
 def guard(statement):

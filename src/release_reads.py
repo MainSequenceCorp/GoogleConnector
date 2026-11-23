@@ -133,12 +133,13 @@ class GmailReleaseReads:
         return claims
 
     def _grant(self, actor: UUID) -> Grant:
-        if not self.lifecycle.peers.may_use(self.binding, actor):
+        decision = self.lifecycle.peers.may_use(self.binding, actor)
+        if not decision:
             raise AdmissionDenied("Gmail is unavailable for this caller")
         grant = self.lifecycle.active_grant(self.binding, actor)
         if grant is None or GMAIL_SCOPE not in grant.scopes:
             raise AdmissionDenied("A current Gmail grant is required")
-        return grant
+        return replace(grant, binding_generation=decision if type(decision) is int else 0)
 
     def _review_ad(self, actor: UUID, grant: Grant, purpose: str) -> bytes:
         return canonical(
@@ -153,6 +154,7 @@ class GmailReleaseReads:
                 str(self.binding.destination_workload_uid),
                 str(actor),
                 self._document(actor, grant),
+                grant.binding_generation,
             ]
         )
 
@@ -180,11 +182,47 @@ class GmailReleaseReads:
         except (InvalidTag, KeyError, TypeError, ValueError):
             raise LifecycleConflict("Gmail review expired or its CRM context changed") from None
 
+    def search_mailbox(self, actor, query):
+        grant = self._grant(actor)
+        access = self.lifecycle.refresh(actor, grant, GMAIL_SCOPE)
+        result = self.gmail.search(access, query)
+        self._assert_current(actor, grant)
+        return result
+
+    def selected_message(self, actor, message_id):
+        grant = self._grant(actor)
+        access = self.lifecycle.refresh(actor, grant, GMAIL_SCOPE)
+        message = self.gmail.message(access, message_id, grant.display_email,
+                                    authorize_inline=lambda: self._assert_current(actor, grant))
+        self._assert_current(actor, grant)
+        return grant, message
+
+    def submit_message(self, actor, command):
+        grant, message = self.selected_message(actor, command.message_id)
+        if fingerprint(message) != command.fingerprint:
+            raise LifecycleConflict("This message changed. Review the current version.")
+        if not self.lifecycle.open_fence(actor, grant, self.binding.key):
+            raise AdmissionDenied("CRM did not admit the current mailbox grant")
+        document = {**self._document(actor, grant), "installation_uid": str(self.binding.installation_uid)}
+        self._assert_current(actor, grant)
+        items = [
+            {"purpose": "resolve", "reference": str(command.reference),
+             "evidence": {"record_type": "email", "subject": message["subject"], "sent_at": message["sent_at"]}},
+            {"purpose": "commit", "reference": str(command.reference),
+             "evidence": {"record_type": "email", "grant": document, "message": message}},
+        ]
+        delivery = self.lifecycle.peers.deliver(self.binding, actor, grant.binding_generation, items)
+        if not delivery:
+            raise AdmissionDenied("ERP could not accept the selected email")
+        return delivery
+
     def read(self, principal: Principal, command: ReadCommand) -> dict:
         proof = self._authorization(principal, command)
         actor, operation = command.actor_uid, command.operation
         request = REQUEST_MODELS[operation].model_validate(command.arguments)
         grant = self._grant(actor)
+        if proof.get("binding_generation", 0) != grant.binding_generation:
+            raise LifecycleConflict("The Gmail workflow changed; review it again")
         identity = self._document(actor, grant)
         envelope = {"installation_uid": str(self.binding.installation_uid), **identity}
         if operation == "grant":

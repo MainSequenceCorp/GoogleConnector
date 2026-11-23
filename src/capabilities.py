@@ -3,6 +3,7 @@
 CONTACTS_BINDING = "crm.google-contacts"
 GMAIL_BINDING = "crm.google-gmail"
 CALENDAR_BINDING = "crm.google-calendar"
+ACCOUNT_BINDING = "google-workspace.account"
 
 CONTACTS_SCOPE = "https://www.googleapis.com/auth/contacts.readonly"
 GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
@@ -35,6 +36,8 @@ def granted_scopes(row: dict) -> frozenset[str]:
 
 
 def required_scopes(binding: str) -> frozenset[str]:
+    if binding == ACCOUNT_BINDING:
+        return frozenset()
     return frozenset({REQUIRED_SCOPES[binding]})
 
 

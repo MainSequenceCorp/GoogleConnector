@@ -1,10 +1,12 @@
 """Main Sequence FastAPI entry point for the Google Contacts connector."""
 
 import os
+import re
 from collections.abc import Callable
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
+from erp_connector_base.manifest import connector_manifest as build_manifest
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -14,9 +16,10 @@ from mainsequence.client import User
 from mainsequence.server.fastapi import install_request_identity
 from src.calendar import CAPABILITY as CALENDAR_CAPABILITY
 from src.calendar import CalendarPreview
-from src.capabilities import CALENDAR_BINDING, CALENDAR_LIST_SCOPE, GMAIL_BINDING
+from src.capabilities import ACCOUNT_BINDING, CALENDAR_BINDING, CALENDAR_LIST_SCOPE, GMAIL_BINDING
 from src.contacts import PeopleUnavailable
-from src.gmail_contract import GmailCorrespondents
+from src.gmail import fingerprint
+from src.gmail_contract import GmailCorrespondents, GmailSearch
 from src.google_oauth import CALLBACK, LOCAL_CALLBACK_ALIAS, OAuthUnavailable
 from src.lifecycle import OAuthLifecycle
 from src.oauth_store import LifecycleConflict
@@ -33,7 +36,6 @@ from src.pilot import (
     ResolvedContact,
 )
 from src.provider_http import ProviderReadError
-from src.release_reads import ReadCommand
 from src.runtime import GMAIL_CORRESPONDENTS, WorkspaceSources
 
 CACHE_HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
@@ -69,6 +71,51 @@ def verified_principal(request: Request) -> Principal:
         ) from None
 
 
+def connector_manifest(*, lifecycle: bool, workspace: bool) -> dict:
+    operations = ["preview", "resolve", "commit"] if lifecycle else ["preview", "resolve"]
+    capabilities = {
+        CAPABILITY: {
+            "operations": operations,
+            "query_schema": PreviewInput.model_json_schema(),
+            "result_schema": PreviewResult.model_json_schema(),
+        },
+    }
+    if workspace:
+        capabilities.update({
+            CALENDAR_CAPABILITY: {
+                "operations": ["calendars", *operations],
+                "query_schema": CalendarPreview.model_json_schema(),
+                "result_schema": PreviewResult.model_json_schema(),
+            },
+            GMAIL_CORRESPONDENTS: {
+                "operations": operations,
+                "query_schema": GmailCorrespondents.model_json_schema(),
+                "result_schema": PreviewResult.model_json_schema(),
+            },
+            "gmail.messages": {"operations": [
+                "search", "message.preview", "conversation.preview", "message.redeem",
+                "conversation.redeem", "sync.metadata", "sync.message",
+            ]},
+        })
+    return build_manifest("google-workspace", capabilities, adapter_id="google-workspace-v1")
+
+
+class MailSelection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,256}$")
+    fingerprint: str = Field(pattern=r"^[a-f0-9]{64}$")
+    reference: UUID
+    audience: Literal["shared_crm_readers"]
+
+
+class SelectedEvidence(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    binding: str = Field(max_length=128)
+    reference: UUID
+    review: str = Field(min_length=32, max_length=65536)
+    commit: str | None = Field(default=None, min_length=32, max_length=65536)
+
+
 def contacts_router(
     pilot: ContactsPilot,
     identity: Callable[[Request], Principal],
@@ -82,30 +129,7 @@ def contacts_router(
 
     @router.get("/manifest/")
     def manifest(_: Principal = Depends(identity)) -> dict:
-        operations = ["preview", "resolve", "commit"] if lifecycle else ["preview", "resolve"]
-        capabilities = {
-            CAPABILITY: {"operations": operations, "query_schema": PreviewInput.model_json_schema(),
-                         "result_schema": PreviewResult.model_json_schema()},
-        }
-        if workspace:
-            capabilities.update({
-                CALENDAR_CAPABILITY: {"operations": ["calendars", *operations],
-                                      "query_schema": CalendarPreview.model_json_schema(),
-                                      "result_schema": PreviewResult.model_json_schema()},
-                GMAIL_CORRESPONDENTS: {"operations": operations,
-                                      "query_schema": GmailCorrespondents.model_json_schema(),
-                                      "result_schema": PreviewResult.model_json_schema()},
-                "gmail.messages": {"operations": [
-                    "search", "message.preview", "conversation.preview", "message.redeem",
-                    "conversation.redeem", "sync.metadata", "sync.message",
-                ]},
-            })
-        return {
-            "connector_key": "google-workspace",
-            "adapter_id": "google-workspace-v1",
-            "contract_version": "erp.connector@v1",
-            "capabilities": capabilities,
-        }
+        return connector_manifest(lifecycle=lifecycle is not None, workspace=workspace is not None)
 
     @router.post(f"/sources/{CAPABILITY}/preview/")
     def preview(query: PreviewInput, caller: Principal = Depends(identity)) -> PreviewResult:
@@ -134,20 +158,38 @@ def contacts_router(
     def owner(caller: Principal, binding: str, *, admit: bool) -> UUID:
         if (
             caller.environment_uid != pilot.binding.environment_uid
-            or binding not in sources
+            or (binding != ACCOUNT_BINDING and binding not in sources)
             or (
                 caller.caller_uid == pilot.binding.destination_workload_uid
                 and caller.caller_uid == caller.actor_uid
             )
         ):
             raise HTTPException(403, "A verified connection owner is required")
-        if admit and not pilot.may_use(sources[binding].binding, caller.actor_uid):
+        if admit and binding != ACCOUNT_BINDING and not pilot.may_use(
+            sources[binding].binding, caller.actor_uid
+        ):
             raise HTTPException(403, "This Google workflow is unavailable for this person")
         return caller.actor_uid
 
+    @router.get("/configuration/")
+    def configuration(caller: Principal = Depends(identity)) -> dict:
+        actor = owner(caller, ACCOUNT_BINDING, admit=False)
+        return {"bindings": [key for key, source in sources.items() if pilot.may_use(source.binding, actor)]}
+
+    @router.post("/selections/")
+    def deliver_selection(command: SelectedEvidence, caller: Principal = Depends(identity)):
+        owner(caller, command.binding, admit=True)
+        source = sources.get(command.binding)
+        if not source:
+            raise AdmissionDenied("This workflow is unavailable")
+        return source.deliver(caller, command.reference, command.review, command.commit)
+
     @router.post("/oauth/start/")
     def start(command: BindingCommand, caller: Principal = Depends(identity)) -> dict:
-        return lifecycle.start(owner(caller, command.binding, admit=True), command.binding)
+        actor = owner(caller, command.binding, admit=True)
+        if command.binding == ACCOUNT_BINDING and not any(pilot.may_use(source.binding, actor) for source in sources.values()):
+            raise AdmissionDenied("Enable an authorized ERP workflow before connecting your account")
+        return lifecycle.start(actor, command.binding)
 
     @router.get("/oauth/attempts/{uid}/")
     def attempt_status(
@@ -203,9 +245,20 @@ def contacts_router(
         ) -> PreviewResult:
             return workspace.correspondents.preview(caller, query)
 
-        @router.post("/reads/")
-        def reads(command: ReadCommand, caller: Principal = Depends(identity)) -> dict:
-            return workspace.gmail_reads.read(caller, command)
+        @router.post("/mailbox/search/")
+        def search_messages(query: GmailSearch, caller: Principal = Depends(identity)):
+            return workspace.gmail_reads.search_mailbox(owner(caller, GMAIL_BINDING, admit=True), query)
+
+        @router.get("/mailbox/messages/{message_id}/")
+        def review_message(message_id: str, caller: Principal = Depends(identity)):
+            if not re.fullmatch(r"[a-zA-Z0-9_-]{1,256}", message_id):
+                raise HTTPException(422, "Invalid message reference")
+            _, message = workspace.gmail_reads.selected_message(owner(caller, GMAIL_BINDING, admit=True), message_id)
+            return {"message": message, "fingerprint": fingerprint(message)}
+
+        @router.post("/mailbox/selections/")
+        def submit_message(command: MailSelection, caller: Principal = Depends(identity)):
+            return workspace.gmail_reads.submit_message(owner(caller, GMAIL_BINDING, admit=True), command)
 
     return router
 
@@ -254,33 +307,37 @@ def create_app(
     if pilot is not None:
         app.include_router(contacts_router(pilot, identity, lifecycle, workspace))
 
-    if lifecycle is not None:
-
-        def callback(request: Request) -> HTMLResponse:
+    def callback(request: Request) -> HTMLResponse:
+        status_code = 200
+        if lifecycle is None:
+            message = "Google Workspace account connection is unavailable."
+            status_code = 503
+        else:
             query = request.query_params
             ok = lifecycle.callback(
                 query.get("state"), query.get("code"), query.get("error")
             )
             message = (
-                "Google consent received. Return to ERP Settings."
+                "Google consent received. Return to Google Workspace configuration inside ERP."
                 if ok
                 else (
-                    "Google consent did not complete. Return to ERP Settings to retry."
+                    "Google consent did not complete. Return to Google Workspace configuration inside ERP to retry."
                 )
             )
-            return HTMLResponse(
-                f"<!doctype html><title>Google Workspace</title><p>{message}</p>",
-                headers={
-                    **CACHE_HEADERS,
-                    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
-                },
-            )
+        return HTMLResponse(
+            f"<!doctype html><title>Google Workspace</title><p>{message}</p>",
+            status_code=status_code,
+            headers={
+                **CACHE_HEADERS,
+                "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+            },
+        )
 
-        app.add_api_route(CALLBACK, callback, methods=["GET"], include_in_schema=False)
-        if local:
-            app.add_api_route(
-                LOCAL_CALLBACK_ALIAS, callback, methods=["GET"], include_in_schema=False
-            )
+    app.add_api_route(CALLBACK, callback, methods=["GET"], include_in_schema=False)
+    if lifecycle is not None and local:
+        app.add_api_route(
+            LOCAL_CALLBACK_ALIAS, callback, methods=["GET"], include_in_schema=False
+        )
     install_request_identity(app)
     return app
 

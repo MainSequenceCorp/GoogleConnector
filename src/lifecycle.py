@@ -8,6 +8,7 @@ from time import time
 from uuid import UUID, uuid4
 
 from src.capabilities import (
+    ACCOUNT_BINDING,
     CONTACTS_BINDING,
     CONTACTS_SCOPE,
     SOURCES,
@@ -75,7 +76,7 @@ class OAuthLifecycle:
             raise LifecycleConflict("Disconnect the existing Google grant before adding access")
         existing = granted_scopes(row) if row["status"] == "connected" else frozenset()
         requested = requested_scopes(binding, existing)
-        if set(requested) <= existing:
+        if row["status"] == "connected" and set(requested) <= existing:
             raise LifecycleConflict("The current Google account already granted this access")
         state, verifier, nonce = (secrets.token_urlsafe(32) for _ in range(3))
         attempt_uid = uuid4()
@@ -116,13 +117,18 @@ class OAuthLifecycle:
                 or active["version"] != row["expected_version"]
                 or active["uid"] != row["connection_uid"]
                 or not self._can_authorize(active)
-                or not self.peers.may_use(replace(self.binding, key=binding), UUID(row["actor_uid"]))
+                or (
+                    binding != ACCOUNT_BINDING
+                    and not self.peers.may_use(
+                        replace(self.binding, key=binding), UUID(row["actor_uid"])
+                    )
+                )
             ):
                 raise OAuthUnavailable("Consent no longer matches the connection")
             existing = granted_scopes(active) if active["status"] == "connected" else frozenset()
             verifier = self.store.private_value(attempt, row, "private_state")
             result = self.google.exchange(code, verifier, row["nonce"], existing | required_scopes(binding))
-            if existing and result["subject"] != active["subject"]:
+            if active["status"] == "connected" and result["subject"] != active["subject"]:
                 raise OAuthUnavailable("Use the currently connected Google account to add access")
             desired = set(requested_scopes(binding, existing))
             result["scopes"] = sorted(desired & set(result["scopes"]))

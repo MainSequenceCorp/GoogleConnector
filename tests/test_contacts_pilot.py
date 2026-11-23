@@ -91,6 +91,15 @@ class ContactsPilotTests(unittest.TestCase):
         self.state["now"] += 900
         self.assertEqual(self.redeem(fresh).status_code, 403)
 
+    def test_claim_from_retired_binding_fails_after_reactivation(self):
+        self.state["enabled"] = 1
+        old = self.preview()["items"][0]["claim_token"]
+        self.assertEqual(self.redeem(old).status_code, 200)
+        self.state["enabled"] = 3
+        self.assertEqual(self.redeem(old).status_code, 403)
+        current = self.preview()["items"][0]["claim_token"]
+        self.assertEqual(self.redeem(current).status_code, 200)
+
     def test_default_entrypoint_exposes_no_fixture_or_unconfigured_contacts(self):
         self.assertNotIn(PREVIEW, app.openapi()["paths"])
 

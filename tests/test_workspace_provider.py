@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+import json
 import unittest
 from time import time
 from types import SimpleNamespace
@@ -14,6 +15,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from src.capabilities import (
+    ACCOUNT_BINDING,
     CALENDAR_BINDING,
     CONTACTS_BINDING,
     CONTACTS_SCOPE,
@@ -226,6 +228,59 @@ class GmailReleaseReadTests(unittest.TestCase):
 
 
 class ConsentDestinationTests(unittest.TestCase):
+    def test_account_connection_keeps_data_scopes_out_of_initial_consent(self):
+        actor, scope, installation, destination, workload, connection_uid = (
+            uuid4() for _ in range(6)
+        )
+        binding = Binding(CONTACTS_BINDING, scope, installation, destination, workload, "contacts")
+        row = {
+            "uid": str(connection_uid), "version": 1, "status": "disconnected",
+            "generation": 0, "revocation_status": None,
+        }
+        store = Mock(spec=OAuthStore)
+        store.get_connection.return_value = row
+        google = Mock()
+        google.exchange.return_value = {
+            "subject": "original", "display_email": "owner@example.com",
+            "refresh_token": "fixture", "scopes": [CONTACTS_SCOPE],
+        }
+        peers = SimpleNamespace(crm_local_origin=None, may_use=Mock(return_value=False))
+        lifecycle = OAuthLifecycle(binding, store, google, peers)
+        started = lifecycle.start(actor, ACCOUNT_BINDING)
+        self.assertEqual(google.url.call_args.args[-1], ())
+        saved = store.create_attempt.call_args.kwargs
+        self.assertEqual(saved["binding"], ACCOUNT_BINDING)
+        attempt = {
+            **saved, "uid": str(started["attempt_uid"]), "actor_uid": str(actor),
+            "expected_version": row["version"], "connection_uid": row["uid"],
+        }
+        store.by_state.return_value = attempt
+        store.private_value.return_value = "fixture-verifier"
+        self.assertTrue(lifecycle.callback("fixture-state", "fixture-code", None))
+        peers.may_use.assert_not_called()
+        self.assertEqual(google.exchange.call_args.args[-1], frozenset())
+        result = store.update_attempt.call_args.kwargs["private_state"]
+        self.assertEqual(json.loads(result)["scopes"], [])
+
+        store.get_attempt.return_value = {**attempt, "status": "ready"}
+        store.private_value.return_value = result
+        store.activate.side_effect = lambda previous, _, **changes: {**previous, **changes}
+        self.assertEqual(lifecycle.complete(actor, started["attempt_uid"], ACCOUNT_BINDING)["granted_sources"], [])
+        row.update(
+            status="connected", subject="original", granted_scopes="",
+            destination_release_uid=str(destination), destination_local_origin=None,
+        )
+        with self.assertRaises(LifecycleConflict):
+            lifecycle.start(actor, ACCOUNT_BINDING)
+
+        # Adding a feature to an identity-only account still checks both policy and account identity.
+        peers.may_use.return_value = True
+        store.by_state.return_value = {**attempt, "binding": CONTACTS_BINDING, "status": "waiting"}
+        store.private_value.return_value = "fixture-verifier"
+        google.exchange.return_value = {**google.exchange.return_value, "subject": "another-account"}
+        self.assertFalse(lifecycle.callback("fixture-state", "fixture-code", None))
+        peers.may_use.assert_called_once()
+
     def test_additive_consent_cannot_retarget_a_connected_grant(self):
         actor, environment, installation, connection_uid, old_release, new_release, caller = (
             uuid4() for _ in range(7)

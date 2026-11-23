@@ -5,7 +5,7 @@ import hashlib
 import json
 import os
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from time import time
 from typing import Literal
 from uuid import UUID
@@ -41,9 +41,10 @@ class Grant:
     scopes: frozenset[str]
     access_token: SecretStr | None = None
     display_email: str | None = None
+    binding_generation: int = 0
 
-    def identity(self) -> tuple[UUID, str, int]:
-        return self.connection_uid, self.subject, self.generation
+    def identity(self) -> tuple[UUID, str, int, int]:
+        return self.connection_uid, self.subject, self.generation, self.binding_generation
 
 
 @dataclass(frozen=True)
@@ -115,7 +116,7 @@ class ContactsPilot:
         people: GooglePeopleContacts | None,
         *,
         find_active_grant: Callable[[Binding, UUID], Grant | None],
-        may_use: Callable[[Binding, UUID], bool],
+        may_use: Callable[[Binding, UUID], int | bool],
         sealing_key: bytes,
         clock: Callable[[], float] = time,
         access_token: Callable[[UUID, Grant], str] | None = None,
@@ -123,6 +124,7 @@ class ContactsPilot:
         capability: str = CAPABILITY,
         required_scope: str = CONTACTS_SCOPE,
         read_page: Callable | None = None,
+        deliver_evidence: Callable | None = None,
     ):
         if len(sealing_key) != 32:
             raise ValueError("The claim key must be 256 bits")
@@ -131,6 +133,7 @@ class ContactsPilot:
         self.capability = capability
         self.required_scope = required_scope
         self.read_page = read_page
+        self.deliver_evidence = deliver_evidence
         self.find_active_grant = find_active_grant
         self.may_use = may_use
         self.cipher = AESGCM(sealing_key)
@@ -142,13 +145,15 @@ class ContactsPilot:
         if (
             key != self.binding.key
             or principal.environment_uid != self.binding.environment_uid
-            or not self.may_use(self.binding, actor)
         ):
+            raise AdmissionDenied("Google workflow is unavailable for this caller")
+        decision = self.may_use(self.binding, actor)
+        if not decision:
             raise AdmissionDenied("Google workflow is unavailable for this caller")
         grant = self.find_active_grant(self.binding, actor)
         if grant is None or self.required_scope not in grant.scopes:
             raise AdmissionDenied("A current Google grant is required")
-        return grant
+        return replace(grant, binding_generation=decision if type(decision) is int else 0)
 
     def _associated_data(self, actor: UUID, purpose: str) -> bytes:
         return json.dumps(
@@ -174,6 +179,7 @@ class ContactsPilot:
             "connection_uid": str(grant.connection_uid),
             "subject": grant.subject,
             "generation": grant.generation,
+            "binding_generation": grant.binding_generation,
             "external_id": candidate.external_id,
             "email": getattr(candidate, "email", None),
             "payload_hash": candidate_digest(candidate),
@@ -241,6 +247,32 @@ class ContactsPilot:
     ) -> ResolvedContact | FencedContact | CommitContact:
         if principal.caller_uid != self.binding.destination_workload_uid:
             raise AdmissionDenied("The destination workload is required")
+        return self._open_claim(principal, command)
+
+    def deliver(self, principal, reference, review, commit):
+        actor = principal.actor_uid
+        if principal.caller_uid != actor or actor == self.binding.destination_workload_uid or not self.deliver_evidence:
+            raise AdmissionDenied("Select evidence as the signed-in account owner")
+        items = []
+        for purpose, token in (("resolve", review), ("commit", commit)):
+            if not token:
+                continue
+            evidence = self._open_claim(principal, RedemptionInput(
+                binding=self.binding.key, actor_uid=actor, claim_token=token, purpose=purpose,
+            )).model_dump(mode="json")
+            if items and any(items[0]["evidence"].get(k) != evidence.get(k)
+                             for k in ("external_id", "payload_hash", "connection_uid", "generation")):
+                raise AdmissionDenied("The selected evidence changed")
+            items.append({"purpose": purpose, "reference": str(reference), "evidence": evidence})
+        if len(items) == 2 and items[1]["evidence"].get("candidate"):
+            items[0]["evidence"]["candidate"] = items[1]["evidence"]["candidate"]
+        grant = self.current_grant(principal, self.binding.key, actor)
+        delivery = self.deliver_evidence(self.binding, actor, grant.binding_generation, items)
+        if not delivery:
+            raise AdmissionDenied("ERP could not accept the selection")
+        return delivery
+
+    def _open_claim(self, principal, command):
         if command.purpose == "commit" and not self.open_fence:
             raise AdmissionDenied("This connector binding supports read-only claims")
         actor = command.actor_uid
@@ -266,6 +298,7 @@ class ContactsPilot:
             claims["connection_uid"] != str(grant.connection_uid)
             or claims["subject"] != grant.subject
             or claims["generation"] != grant.generation
+            or claims.get("binding_generation") != grant.binding_generation
         ):
             raise AdmissionDenied(
                 "The Google review expired or its connection changed"

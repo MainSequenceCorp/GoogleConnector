@@ -1,0 +1,27 @@
+{
+  "name": "google-workspace-configuration",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@dev-mainsequence/command-center-sdk": "0.5.19",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "@dev-mainsequence/erp-connector-base": "file:vendor/dev-mainsequence-erp-connector-base-0.1.0.tgz"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3",
+    "vite": "8.3.0"
+  }
+}

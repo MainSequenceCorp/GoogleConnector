@@ -69,7 +69,7 @@ def make_fixture(config: dict) -> tuple[FastAPI, dict]:
         find_active_grant=lambda _binding, requested_actor: (
             state["grant"] if requested_actor == actor else None
         ),
-        may_use=lambda _binding, requested_actor: state["enabled"] and requested_actor == actor,
+        may_use=lambda _binding, requested_actor: state["enabled"] if requested_actor == actor else False,
         sealing_key=secrets.token_bytes(32),
         clock=lambda: state["now"],
     )

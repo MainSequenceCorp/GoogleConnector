@@ -8,6 +8,7 @@ version = "0.1.0"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+  "erp-connector-base==0.1.0",
   "fastapi>=0.110,<1",
   "mainsequence==9.0.40",
   "cryptography>=50,<51",
@@ -15,7 +16,7 @@ dependencies = [
   "pydantic>=2.13,<3",
   "email-validator>=2.2,<3",
   "uvicorn==0.52.4",
-  "mainsequence-metatable==0.1.67",
+  "mainsequence-metatable==0.1.72",
   "pyjwt>=2.10,<3",
 ]
 
@@ -73,3 +74,6 @@ ignore = ["E203", "E501"]
 [tool.ruff.lint.isort]
 # Treat these as your own packages so they sort as "first-party".
 known-first-party = ["api", "mainsequence", "src"]
+
+[tool.uv.sources]
+erp-connector-base = { path = "vendor/erp_connector_base-0.1.0-py3-none-any.whl" }

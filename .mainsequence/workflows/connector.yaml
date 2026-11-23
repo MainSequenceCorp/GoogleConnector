@@ -1,0 +1,84 @@
+api_version: "3.0.0"
+name: google-workspace-connector
+resources:
+  - key: google-workspace
+    kind: fastapi
+    access:
+      branches:
+        - repository: MetaTables
+          policy: reader
+    spec:
+      source_path: api/app/main.py
+      automatic_deployment: true
+      automatic_redeployment:
+        enabled: true
+        tag_regex: '^v[0-9]+[.][0-9]+[.][0-9]+-connector$'
+      public_ingress:
+        - method: GET
+          path: /integrations/google-workspace/oauth/callback/
+  - key: google-workspace-site
+    kind: static_site
+    spec:
+      name: Google Workspace configuration
+      root_directory: ""
+      framework: vite
+      node_version: "24"
+      routing_mode: spa
+      output_directory: dist
+      automatic_deployment: true
+      automatic_redeployment:
+        enabled: true
+        tag_regex: '^v[0-9]+[.][0-9]+[.][0-9]+-connector$'
+      build_environment:
+        VITE_CONNECTOR_FASTAPI_RELEASE_UID:
+          resource_release: {repository: GoogleConnector, key: google-workspace}
+  - key: migrate-google-workspace
+    kind: job
+    access:
+      branches:
+        - repository: MetaTables
+          policy: reader
+    spec:
+      name: google-workspace migrations
+      execution_path: jobs/migrate.py
+      cpu_request: "0.5"
+      memory_request: "1"
+      max_runtime_seconds: 900
+      automatic_redeployment:
+        enabled: true
+        tag_regex: '^v[0-9]+[.][0-9]+[.][0-9]+-connector$'
+  - key: register-google-workspace
+    kind: job
+    access:
+      branch: reader
+      branches:
+        - repository: MainSequenceCRMAPI
+          policy: reader
+    spec:
+      name: Google Workspace ERP registration
+      execution_path: jobs/register_connector.py
+      cpu_request: "0.5"
+      memory_request: "1"
+      max_runtime_seconds: 180
+      automatic_redeployment:
+        enabled: true
+        tag_regex: '^v[0-9]+[.][0-9]+[.][0-9]+-connector$'
+execution:
+  steps:
+    image:
+      prepare_image: google-workspace
+    migrate:
+      run_job: migrate-google-workspace
+      image_from: image
+      needs: [image]
+    api:
+      deploy: google-workspace
+      image_from: image
+      needs: [migrate]
+    site:
+      deploy: google-workspace-site
+      needs: [api]
+    register:
+      run_job: register-google-workspace
+      image_from: image
+      needs: [api, site]

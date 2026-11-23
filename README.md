@@ -6,6 +6,12 @@ purpose-bound review claims and validates the active grant before reads.
 CRM owns record review, email publication, sync enrollment, and governed writes. [Connector ADR 0001](docs/adr/0001-connector-owned-oauth.md)
 describes the OAuth registration and its encryption boundary.
 
+## Configuration site
+
+In ERP, open **Settings → Connectors → Google Workspace → Configure**. ERP opens a modal containing the Vite site built from this repository. The site uses its own FastAPI release and receives its delegated credential directly from Command Center. Closing the modal returns to ERP.
+
+Build the site at the repository root with `npm ci` and `npm run build`. The ERP local launcher starts both the site and its API. In local development the site's Vite proxy forwards `/api/connector/` to its own FastAPI at `http://127.0.0.1:38801`. The setup instructions below apply to that API.
+
 ## Local Google Workspace
 
 The checkout targets GoogleConnector's `main` branch in the Main Sequence
@@ -68,10 +74,14 @@ retrieving the selected thread's eligible message bodies. The connector's API
 never returns raw Google credential material.
 
 
+## ERP deployment registration
+
+The local `jobs/register_connector.py` publishes the verified Google Workspace configuration site after this repository's API and site deploy. Existing keys, releases and migration providers belong to this repository. The [connector authoring guide](https://github.com/MainSequenceCorp/ERPConnectorBase/blob/main/docs/build-a-connector.md) documents the shared registration protocol and package build. See [provider setup](docs/setup.md) for account configuration.
+
 ## Verification
 
 ```sh
-.venv/bin/python -m unittest tests.test_contacts_pilot tests.test_workspace_provider
+.venv/bin/python -m unittest discover -s tests
 ```
 
 The fixture app under `tests/` provides a bounded mock Google People
