@@ -44,8 +44,8 @@ jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
 keyring==25.7.0
 loguru==0.7.3
-mainsequence==9.0.40
-mainsequence-metatable==0.1.72
+mainsequence==9.0.41
+mainsequence-metatable==0.1.83
 mako==1.4.3
 markdown-it-py==4.3.0
 markupsafe==3.0.4

@@ -9,8 +9,8 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 import httpx
-from metatables import configure_local_client
-from metatables.encryption import Keyring, keyring_for_secret, set_keyring_source
+from metatables import Keyring, configure_local_client, set_keyring_source
+from metatables.models.encryption import keyring_for_secret
 
 from mainsequence.client import ResourceRelease
 from erp_mail_contracts import ImportResult

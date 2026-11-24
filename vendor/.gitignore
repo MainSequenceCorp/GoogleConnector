@@ -1,5 +1,5 @@
 *
 !.gitignore
-!erp_connector_base-0.1.5-py3-none-any.whl
+!erp_connector_base-0.1.6-py3-none-any.whl
 !erp_mail_contracts-*.whl
 !dev-mainsequence-erp-connector-base-0.1.3.tgz

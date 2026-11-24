@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from mainsequence.client import Job, JobRun, ResourceRelease, User
 from mainsequence.code_repository_context import require_code_repository_branch_context
+from src.connector_base import worker_run_receipt
 from src.mail_dispatch import (
     Dispatches,
     LaunchReceipt,
@@ -115,14 +116,18 @@ def require_jobs():
 def scheduled_routes(importer, authorize=job_identity):
     router = APIRouter(prefix=ROOT, include_in_schema=False)
 
-    @router.get("/readiness/")
-    def readiness(scope: UUID = Depends(authorize)):
+    def storage_readiness(scope):
         # Schema discovery only; it works before the first mailbox or model is configured.
         if importer and importer.binding.environment_uid != scope:
             raise HTTPException(403, "Google mail enrollment belongs to another Environment")
         if not OAuthStore.verified_data_source(local_source=None):
             raise HTTPException(503, "Google mail storage is unavailable")
         return {"ready": True}
+
+    @router.get("/readiness/")
+    def readiness(scope: UUID = Depends(authorize), job_run_uid: UUID | None = None):
+        ready = storage_readiness(scope)
+        return worker_run_receipt(extraction_job(), job_run_uid) if job_run_uid else ready
 
     def scoped(scope, through):
         try:
@@ -174,8 +179,9 @@ def scheduled_routes(importer, authorize=job_identity):
         return OwnerWork(importer)
 
     @router.get("/worker/readiness/")
-    def worker_ready(job=Depends(worker_identity)):
-        return readiness(UUID(str(job.organization_environment_uid)))
+    def worker_ready(job=Depends(worker_identity), job_run_uid: UUID | None = None):
+        ready = storage_readiness(UUID(str(job.organization_environment_uid)))
+        return worker_run_receipt(job, job_run_uid) if job_run_uid else ready
 
     @router.post("/worker/visit/")
     def visit(command: WorkerVisit, job=Depends(worker_identity)):

@@ -10,7 +10,8 @@ from metatables.compiled_sql.v1 import (
     compile_sqlalchemy_statement,
     compile_sqlalchemy_statements,
 )
-from metatables.encryption import decrypt_value, keyring_for_secret
+from metatables import decrypt_value
+from metatables.models.encryption import keyring_for_secret
 from sqlalchemy import insert, select, update
 
 from src.oauth_models import (

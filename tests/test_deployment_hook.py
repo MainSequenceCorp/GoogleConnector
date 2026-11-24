@@ -32,14 +32,14 @@ class DeploymentHookTests(unittest.TestCase):
         )
 
     def test_hosted_hook_discovers_erp_and_registers_active_site_without_uid_settings(self):
-        site = ResourceRelease.model_construct(
+        site = registration.ConfigurationSite.model_construct(
+            public_url="https://google.example.test",
             uid=str(uuid4()),
             active_revision=str(uuid4()),
             code_repository_branch_uid=self.connector_branch_uid,
             release_kind="static_site",
             name="Google Workspace configuration",
         )
-        job_run_uid = str(uuid4())
         context = SimpleNamespace(
             is_authenticated_runtime=True,
             code_repository_branch_uid=self.connector_branch_uid,
@@ -51,7 +51,7 @@ class DeploymentHookTests(unittest.TestCase):
             organization_environment_uid=str(uuid4()),
         )
         with (
-            patch.dict(os.environ, {"JOB_RUN_UID": job_run_uid}, clear=True),
+            patch.dict(os.environ, {}, clear=True),
             patch.object(registration, "require_code_repository_branch_context", return_value=context),
             patch.object(ResourceRelease, "filter", return_value=[site]),
             patch.object(ResourceRelease, "get", return_value=site),
@@ -71,7 +71,7 @@ class DeploymentHookTests(unittest.TestCase):
         register.assert_called_once_with(
             self.erp_release, "google-workspace",
             {
-                "job_run_uid": job_run_uid,
+                "site_origin": site.public_url,
                 "site_release_uid": site.uid,
                 "site_revision_uid": site.active_revision,
             },
@@ -99,21 +99,6 @@ class DeploymentHookTests(unittest.TestCase):
             self.assertRaisesRegex(RuntimeError, "site has no active revision"),
         ):
             registration.current_site(self.connector_branch_uid, "Google Workspace configuration")
-
-    def test_hook_requires_the_platform_job_run_uid(self):
-        context = SimpleNamespace(
-            is_authenticated_runtime=True,
-            code_repository_branch_uid=self.connector_branch_uid,
-            organization_environment_uid=self.environment_uid,
-        )
-        with (
-            patch.dict(os.environ, {}, clear=True),
-            patch.object(registration, "require_code_repository_branch_context", return_value=context),
-            patch.object(registration, "current_site") as current_site,
-            self.assertRaisesRegex(RuntimeError, "platform's Job run UID"),
-        ):
-            register_connector.main()
-        current_site.assert_not_called()
 
     def test_disabled_hosted_oauth_mounts_ingress_without_initializing_provider(self):
         hosted_settings = {

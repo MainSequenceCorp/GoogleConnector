@@ -94,14 +94,7 @@ The hosted image builds third-party packages from `requirements.txt` and loads
 the private connector and mail contract wheels from `vendor/` at runtime.
 Regenerate `requirements.txt` with the command in its header after changing dependencies.
 
-ERP verifies the registration JobRun, workflow and active site with the ERP
-API's own workload identity. In the Production Environment, give that identity
-the reader policy on this connector branch before the first registration. The
-policy also permits reading branch files and logs and calling its releases.
-
-Give the email extraction Job and mailbox owner worker the viewer policy on
-their respective Jobs. Each checks its own run and workload identity before
-calling the Google API release for its deployment readiness check.
+The registration Job reports its own site release, revision and origin to ERP after the site deploys. ERP upserts this connector's catalog entry. Each scheduled worker reads its own run's startup state. The connector API checks its signed workload identity against the running Job before returning readiness.
 
 Every push to `main` starts the Production deployment. Push from a GitHub account linked to a Main Sequence member who can grant the workflow access to MetaTables and MainSequenceCRMAPI.
 

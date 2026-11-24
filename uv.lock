@@ -430,20 +430,20 @@ wheels = [
 
 [[package]]
 name = "erp-connector-base"
-version = "0.1.5"
-source = { path = "vendor/erp_connector_base-0.1.5-py3-none-any.whl" }
+version = "0.1.6"
+source = { path = "vendor/erp_connector_base-0.1.6-py3-none-any.whl" }
 dependencies = [
     { name = "mainsequence" },
     { name = "mainsequence-metatable" },
 ]
 wheels = [
-    { filename = "erp_connector_base-0.1.5-py3-none-any.whl", hash = "sha256:19eb7a8c6e62911a86c317a531240b6e7ee748ef40e99e5cf682f026507edde8" },
+    { filename = "erp_connector_base-0.1.6-py3-none-any.whl", hash = "sha256:a52d3be7439d2222ba6656771fa3af012d840a9c5ecb50080f8bdbd3ebc44caa" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "mainsequence", specifier = "==9.0.40" },
-    { name = "mainsequence-metatable", specifier = "==0.1.72" },
+    { name = "mainsequence", specifier = "==9.0.41" },
+    { name = "mainsequence-metatable", specifier = "==0.1.83" },
 ]
 
 [[package]]
@@ -572,12 +572,12 @@ requires-dist = [
     { name = "cryptography", specifier = ">=50,<51" },
     { name = "dspy", specifier = ">=3.5,<4" },
     { name = "email-validator", specifier = ">=2.2,<3" },
-    { name = "erp-connector-base", path = "vendor/erp_connector_base-0.1.5-py3-none-any.whl" },
+    { name = "erp-connector-base", path = "vendor/erp_connector_base-0.1.6-py3-none-any.whl" },
     { name = "erp-mail-contracts", path = "vendor/erp_mail_contracts-0.1.3-py3-none-any.whl" },
     { name = "fastapi", specifier = ">=0.110,<1" },
     { name = "httpx", specifier = ">=0.28,<1" },
-    { name = "mainsequence", specifier = "==9.0.40" },
-    { name = "mainsequence-metatable", specifier = "==0.1.72" },
+    { name = "mainsequence", specifier = "==9.0.41" },
+    { name = "mainsequence-metatable", specifier = "==0.1.83" },
     { name = "pydantic", specifier = ">=2.13,<3" },
     { name = "pyjwt", specifier = ">=2.10,<3" },
     { name = "pypdf", specifier = ">=6,<8" },
@@ -864,7 +864,7 @@ wheels = [
 
 [[package]]
 name = "mainsequence"
-version = "9.0.40"
+version = "9.0.41"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cachetools" },
@@ -887,9 +887,9 @@ dependencies = [
     { name = "typer" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ff/45/cdd014eff455e3efa36c2c73b16fd6eea8fdde330eb1869cdf63eb38be9a/mainsequence-9.0.40.tar.gz", hash = "sha256:934ca09e4588085bc6265f24b7e0fe103c258c75d161927fb73d5faaebb0dc9c", size = 431154, upload-time = "2026-11-10T18:12:22.409Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/82/3c/b5156f632f11fefe5e09ede05d9d2be6dd934ced72435e4438699ae6af60/mainsequence-9.0.41.tar.gz", hash = "sha256:870bbb7c24eac0e5583aae9b8b3f86ac9208ddb0cff79c437dee9ce4d6887a07", size = 433714, upload-time = "2026-11-24T13:25:39.712Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1e/05/7ed621b7db58f6800ec1ca0709564770fecb5e685892b963444337c01bc5/mainsequence-9.0.40-py3-none-any.whl", hash = "sha256:b4217a879a9b226bf0f15e1c0602bae2955cfd3f303c6366e9eb748c18b6f897", size = 339180, upload-time = "2026-11-10T18:12:20.754Z" },
+    { url = "https://files.pythonhosted.org/packages/7a/ed/b04818b424e273485d14a99caae3134911b30118b94df056d7172dc1c9c5/mainsequence-9.0.41-py3-none-any.whl", hash = "sha256:eb089a633e13ba2056f96433b9d4dce3915f2cba14537db1ad2e3ddb15972f7c", size = 341228, upload-time = "2026-11-24T13:25:38.27Z" },
 ]
 
 [package.optional-dependencies]
@@ -899,7 +899,7 @@ mcp = [
 
 [[package]]
 name = "mainsequence-metatable"
-version = "0.1.72"
+version = "0.1.83"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "alembic" },
@@ -932,9 +932,9 @@ dependencies = [
     { name = "urllib3" },
     { name = "uvicorn" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/93/7c/a54ace5915da593568b804b5435b63c0b05051cce82e3447771e98b663d5/mainsequence_metatable-0.1.72.tar.gz", hash = "sha256:5b4f70a5f37ed04cd590daa2539e707decc1c8fea50cfba26065191f505e05a4", size = 1428561, upload-time = "2026-11-21T09:01:58.52Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c4/8a/9499dc51b5bc74522da86227c2fc42159e8bb08984b3cdc5fca54bdcf74d/mainsequence_metatable-0.1.83.tar.gz", hash = "sha256:0cad8c07274ee200f0a54aecce8e1917f0b0e0f810fa837058c1f86df0d546ee", size = 1580126, upload-time = "2026-11-24T18:52:42.252Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/78/30/1064122b9115be7d60c218bc64faebf1428ea8fe742474565903b5b38e57/mainsequence_metatable-0.1.72-py3-none-any.whl", hash = "sha256:26a7ff0cb9fd20790d4eda9173bf1d13a852d48419fcbb7a8061aa3eb9eeba62", size = 2730458, upload-time = "2026-11-21T09:01:56.407Z" },
+    { url = "https://files.pythonhosted.org/packages/2c/78/3ddd74af7d4f2e9c7009db6b049ca66a864bf779df214709b87eb9b80232/mainsequence_metatable-0.1.83-py3-none-any.whl", hash = "sha256:a39d2c86f66acdb391e7fa2ed8d54bef68f9984ef28341e295c71eb00959ffc8", size = 780178, upload-time = "2026-11-24T18:52:40.412Z" },
 ]
 
 [[package]]

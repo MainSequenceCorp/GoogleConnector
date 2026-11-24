@@ -2,8 +2,7 @@
 
 from uuid import UUID
 
-from metatables import PlatformManagedMetaTable, schema_table_name
-from metatables.encryption import EncryptedString
+from metatables import EncryptedString, PlatformManagedMetaTable, schema_table_name
 from sqlalchemy import BigInteger, CheckConstraint, ForeignKeyConstraint, Index, String, UniqueConstraint, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
