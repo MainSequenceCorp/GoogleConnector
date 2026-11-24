@@ -90,6 +90,12 @@ never returns raw Google credential material.
 
 ## ERP deployment registration
 
+Publish a Production release tag matching `vX.Y.Z-connector` from a GitHub account linked to a Main Sequence member who can grant the workflow access to MetaTables and MainSequenceCRMAPI. Main Sequence DevTools configures a repository deploy key during checkout. GitHub attributes pushes made with that key to the management bot.
+
+Check the default SSH identity with `ssh -T git@github.com`. When it is the linked account, use `git -c core.sshCommand=ssh` for both the approved branch push and the matching release tag. If the branch workflow already failed, a tag on the same commit resolves to the existing failed run. Publish a fresh verified commit and tag that revision.
+
+Before releasing, verify that the serving ERP API accepts `job_run_uid` on the connector deployment endpoint. After tagging, check that the backend workflow completed the migration, API and site deployments, ERP registration, and both worker checks.
+
 The local `jobs/register_connector.py` publishes the verified Google Workspace configuration site after this repository's API and site deploy. Existing keys, releases and migration providers belong to this repository. The [connector authoring guide](https://github.com/MainSequenceCorp/ERPConnectorBase/blob/main/docs/build-a-connector.md) documents the shared registration protocol and package build. See [provider setup](docs/setup.md) for account configuration.
 
 ## Verification
