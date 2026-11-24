@@ -4,7 +4,7 @@ import argparse
 from time import sleep
 from uuid import UUID
 
-from erp_connector_base.registration import require_job_context
+from src.connector_base import require_job_context
 
 from jobs.import_mail import connector_release, request
 from src.mail_dispatch import WorkerVisit, validate_boundary

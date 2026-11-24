@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from time import time
 from uuid import UUID, uuid4
 
-from erp_connector_base.registration import require_job_context
+from src.connector_base import require_job_context
 
 from mainsequence.client import Job, JobRun, ResourceRelease
 from src.mail_dispatch import Dispatches, LaunchReceipt, OwnerWindow

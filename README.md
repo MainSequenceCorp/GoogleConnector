@@ -90,6 +90,19 @@ never returns raw Google credential material.
 
 ## ERP deployment registration
 
+The hosted image builds third-party packages from `requirements.txt` and loads
+the private connector and mail contract wheels from `vendor/` at runtime.
+Regenerate `requirements.txt` with the command in its header after changing dependencies.
+
+ERP verifies the registration JobRun, workflow and active site with the ERP
+API's own workload identity. In the Production Environment, give that identity
+the reader policy on this connector branch before the first registration. The
+policy also permits reading branch files and logs and calling its releases.
+
+Give the email extraction Job and mailbox owner worker the viewer policy on
+their respective Jobs. Each checks its own run and workload identity before
+calling the Google API release for its deployment readiness check.
+
 Every push to `main` starts the Production deployment. Push from a GitHub account linked to a Main Sequence member who can grant the workflow access to MetaTables and MainSequenceCRMAPI.
 
 Main Sequence DevTools configures a repository deploy key that GitHub attributes to the management bot. Check the default SSH identity with `ssh -T git@github.com`. If it is the linked account, publish the approved commit with `git -c core.sshCommand=ssh push origin main`.

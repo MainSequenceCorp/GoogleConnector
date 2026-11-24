@@ -8,8 +8,6 @@ from contextlib import asynccontextmanager, suppress
 from typing import Annotated, Literal
 from uuid import UUID
 
-from erp_mail_contracts.commands import WORKFLOW_CLASSES
-from erp_connector_base.manifest import connector_manifest as build_manifest
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -17,13 +15,21 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from mainsequence.client import User
 from mainsequence.server.fastapi import install_request_identity
-from src.calendar import CAPABILITY as CALENDAR_CAPABILITY
-from src.calendar import CalendarPreview
-from src.capabilities import PEOPLE_BINDING, ACCOUNT_BINDING, CALENDAR_BINDING, CALENDAR_LIST_SCOPE, GMAIL_BINDING
+from src.capabilities import (
+    ACCOUNT_BINDING,
+    CALENDAR_BINDING,
+    CALENDAR_LIST_SCOPE,
+    GMAIL_BINDING,
+    PEOPLE_BINDING,
+    WORKFLOW_CLASSES,
+)
+from src.connector_base import connector_manifest as build_manifest
 from src.contacts import ContactCandidate, PeopleUnavailable
 from src.directory_people import copy_to_directory
 from src.gmail import fingerprint, publication_message
 from src.gmail_contract import GmailCorrespondents, GmailSearch
+from src.google_calendar import CAPABILITY as CALENDAR_CAPABILITY
+from src.google_calendar import CalendarPreview
 from src.google_oauth import CALLBACK, LOCAL_CALLBACK_ALIAS, OAuthUnavailable
 from src.lifecycle import OAuthLifecycle
 from src.oauth_store import LifecycleConflict

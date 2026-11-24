@@ -1,6 +1,6 @@
 """Apply this connector's migrations on the verified deployment DataSource."""
 
-from erp_connector_base.migrations import migrate_hosted
+from src.connector_base import migrate_hosted
 
 
 def main() -> None:

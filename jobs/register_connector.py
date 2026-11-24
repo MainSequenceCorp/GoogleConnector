@@ -1,6 +1,6 @@
 """Publish this connector's active configuration site to ERP."""
 
-from erp_connector_base.registration import publish_deployment
+from src.connector_base import publish_deployment
 
 
 def main() -> None:

@@ -1,4 +1,4 @@
-"""Calendar list and bounded event reads for the Calendar Interaction workflow."""
+"""Google Calendar list and bounded event reads for the Calendar Interaction workflow."""
 
 from datetime import timedelta
 from urllib.parse import quote

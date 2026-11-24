@@ -14,8 +14,8 @@ from metatables.encryption import Keyring, keyring_for_secret, set_keyring_sourc
 
 from mainsequence.client import ResourceRelease
 from erp_mail_contracts import ImportResult
-from src.calendar import CAPABILITY as CALENDAR_CAPABILITY
-from src.calendar import GoogleCalendar
+from src.google_calendar import CAPABILITY as CALENDAR_CAPABILITY
+from src.google_calendar import GoogleCalendar
 from src.capabilities import (
     CALENDAR_BINDING,
     CALENDAR_SCOPE,

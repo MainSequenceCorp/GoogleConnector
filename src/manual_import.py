@@ -6,7 +6,7 @@ from uuid import UUID, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from src.calendar import CalendarPreview
+from src.google_calendar import CalendarPreview
 from src.capabilities import MANUAL_BINDINGS
 from src.gmail import fingerprint, publication_message
 from src.gmail_contract import GmailCorrespondents
