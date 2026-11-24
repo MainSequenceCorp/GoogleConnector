@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import re
+from datetime import UTC, datetime
 from email.header import decode_header, make_header
 from email.message import Message
 from email.utils import getaddresses, parsedate_to_datetime
@@ -55,6 +56,14 @@ def fingerprint(message):
     return hashlib.sha256(
         json.dumps(message, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
     ).hexdigest()
+
+
+def publication_message(message):
+    """Use a stable UTC timestamp across the reviewed payload and CRM storage."""
+    if not message.get("sent_at"):
+        return message
+    stamp = datetime.fromisoformat(message["sent_at"]).astimezone(UTC)
+    return {**message, "sent_at": stamp.isoformat().replace("+00:00", "Z")}
 
 
 def header_map(payload):

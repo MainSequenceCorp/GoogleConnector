@@ -3,8 +3,22 @@
 This connector owns Google Workspace consent and the Google API reads for
 Contacts, Calendar, and Gmail under ERP ADRs 0002 and 0003. It issues
 purpose-bound review claims and validates the active grant before reads.
-CRM owns record review, email publication, sync enrollment, and governed writes. [Connector ADR 0001](docs/adr/0001-connector-owned-oauth.md)
+GoogleConnector owns Google record review. Business Directory owns people added from Contacts. CRM authorizes meeting, correspondent and email imports and stores shared history. [Connector ADR 0001](docs/adr/0001-connector-owned-oauth.md)
 describes the OAuth registration and its encryption boundary.
+
+[ADR 0003](docs/adr/0003-connector-owned-google-record-review.md) moves Google import review into this connector and describes the cutover from CRM’s Submitted records page.
+
+## Email imports
+
+Mailbox owners can import invoices and Purchasing documents from selected Inbox and Sent streams. Under **Google Workspace → Configure → Email imports → Import settings**, each owner chooses their Main Sequence subscription, model and thinking level. The daily UTC Job launches one worker per due owner. Each worker checks the owner’s Gmail grant and sends subject classification and typed extraction to sessions bound to the approved credential UID. [Email import setup](docs/setup.md#use-the-configuration-site)
+
+Mailbox owners can open **Google Workspace → Configure → Label rules** to map existing Gmail labels to ERP concepts separately for Inbox and Sent. A rule can suggest concepts to the subject classifier or route directly to one eligible extractor. Unmapped mail continues through subject classification. [Mailbox owner label rules](docs/adr/0005-mailbox-owner-label-routing.md)
+
+The worker and orchestrator use the existing Main Sequence SDK. [Mailbox worker authorization and scheduling](docs/adr/0006-use-platform-models-for-mail-imports.md)
+
+## Connector development
+
+For connector development, run `uv run --locked erp-connector-base copy-skills --path .` after updating the Base dependency. Project agents use the [connector-building skill](.agents/skills/erp_connector_base/build-erp-connectors/SKILL.md) and its bundled references.
 
 ## Configuration site
 
@@ -56,11 +70,11 @@ CRM Base-adoption launcher accepts `--port 38640`. Point
 `CRM_LOCAL_API_ORIGIN` at the CRM listener.
 [Google OAuth web server guide](https://developers.google.com/identity/protocols/oauth2/web-server)
 
-ERP **Settings → Connectors** offers separate access controls for Google Contacts,
-Gmail, and Calendar. Connect the Google account as each scope is needed.
-Additional access must come from the same Google account and preserve scopes
-already granted. Calendar list access is optional. A person with Calendar event
-access can enter a calendar ID when listing is unavailable.
+In ERP **Connectors → Google Workspace**, **Connect Google account** opens one consent
+request for read-only access to saved contacts, Gmail messages, calendar lists and events.
+**Update Google access** adds permissions to an existing connection in one visit to Google.
+The connector records the permissions Google actually granted. ERP checks the user's
+workflow permissions when reading or importing data.
 
 A Google account has one shared consent grant per connector installation.
 Disconnect closes all of that grant's CRM fences before Google revocation.

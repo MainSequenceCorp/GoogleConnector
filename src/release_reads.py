@@ -197,25 +197,6 @@ class GmailReleaseReads:
         self._assert_current(actor, grant)
         return grant, message
 
-    def submit_message(self, actor, command):
-        grant, message = self.selected_message(actor, command.message_id)
-        if fingerprint(message) != command.fingerprint:
-            raise LifecycleConflict("This message changed. Review the current version.")
-        if not self.lifecycle.open_fence(actor, grant, self.binding.key):
-            raise AdmissionDenied("CRM did not admit the current mailbox grant")
-        document = {**self._document(actor, grant), "installation_uid": str(self.binding.installation_uid)}
-        self._assert_current(actor, grant)
-        items = [
-            {"purpose": "resolve", "reference": str(command.reference),
-             "evidence": {"record_type": "email", "subject": message["subject"], "sent_at": message["sent_at"]}},
-            {"purpose": "commit", "reference": str(command.reference),
-             "evidence": {"record_type": "email", "grant": document, "message": message}},
-        ]
-        delivery = self.lifecycle.peers.deliver(self.binding, actor, grant.binding_generation, items)
-        if not delivery:
-            raise AdmissionDenied("ERP could not accept the selected email")
-        return delivery
-
     def read(self, principal: Principal, command: ReadCommand) -> dict:
         proof = self._authorization(principal, command)
         actor, operation = command.actor_uid, command.operation

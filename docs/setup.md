@@ -8,20 +8,20 @@ You need access to the Google Cloud project and the Main Sequence Environment th
 ## Steps
 
 1. Provision GoogleConnector with the approved CRM and ERP Settings bindings for the Environment.
-2. In Google Cloud, enable the People API, Gmail API or Google Calendar API for the features you plan to use. Create a Web OAuth client and register the exact callback on GoogleConnector, including the final slash. The hosted callback path is `/integrations/google-workspace/oauth/callback/`.
+2. In Google Cloud, enable the People API, Gmail API and Google Calendar API. Create a Web OAuth client and register the exact callback on GoogleConnector, including the final slash. The hosted callback path is `/integrations/google-workspace/oauth/callback/`.
 3. Configure the approved Google OAuth scopes and audience. Gmail read access is a restricted scope. Complete the applicable Google review and Workspace administrator approval for the intended audience.
 4. Provision the Web client ID, secret and redirect in GoogleConnector's encrypted OAuth client table using the connector's operator procedure.
-5. In ERP **Settings → Connectors**, turn on the Google Workspace installation. Have a test user grant access in Google and check the matching review page.
+5. In ERP **Settings → Connectors**, turn on the Google Workspace installation. Have a test user grant access in Google and finish a review in the connector.
 
 ## Expected result
 
-Users can open Google Workspace with **Configure**, grant the required scope and submit selected records to CRM.
+Users can open Google Workspace with **Configure**, connect one Google account, review the selected Google record and confirm its CRM destination inside the connector.
 
 ## If something goes wrong
 
 - Check the exact registered redirect when Google reports a redirect mismatch.
 - If Gmail is blocked, check the app audience, Workspace controls and approval for Gmail read access.
-- A user who granted Calendar event access can enter `primary` or a known calendar ID if calendar-list permission is unavailable.
+- With Calendar event access alone, the connector shows the primary calendar. Calendar-list access lets the user choose another calendar by name.
 
 [Google OAuth web server guide](https://developers.google.com/identity/protocols/oauth2/web-server).
 
@@ -29,9 +29,24 @@ For the exact provisioning command and local variables, see the [operator runboo
 
 ## Use the configuration site
 
-In **Settings → Connectors**, select **Configure** on Google Workspace. Select **Connect Google Workspace** and **Authorize Google in a new tab**. Return to the same configuration and grant access to the features you want to use.
+In **Connectors**, open **Configure** on Google Workspace. Select **Connect Google account** to approve read-only access to Contacts, calendars and events, and Gmail in one visit to Google. If you connected before and approved only some permissions, select **Update Google access** and use the same Google account. When the browser blocks the Google tab, use **Authorize Google in a new tab**.
 
-Choose the source and its search or calendar settings. Select **Review available records**, then **Submit to CRM for review** on a person or event. Continue in **CRM → Submitted records**. Use the mailbox controls for individual messages. You decide which content to submit. Select **Disconnect Google Workspace** to end the account connection. Retry a pending disconnect from the account screen.
+**Account** opens first and shows the connection and its read permissions. Select **Contacts** to load your saved Google contacts. Search by name, email address or phone number and select a person's name to view their Google details. If you have Directory write access and the People import workflow is enabled, **Add to People** saves the person in the Business Directory. If a Directory person shares the name, email address or phone number, select that person or explicitly add a different person. Repeat imports recognize a previously added person. Browsing a contact makes no changes.
+
+**Calendar** shows recent events from the selected calendar. **Gmail** shows recent messages. Review a message, choose its CRM contact and select **Publish email to shared CRM readers** to share it. Use **Account** to check read permissions or disconnect.
+
+Under **Email imports**, open **Import settings** and choose your connected Main Sequence subscription, model and thinking level. Save the selection, open **Manage** beside the ERP workflow, and approve Inbox or Sent. Each stream has its own start date, PDF permission and daily switch. A change of subscription requires fresh approval and preserves your checkpoint and pending reviews.
+
+The hosted picker reads your signed-in Main Sequence provider catalog. In the platform Access panel, grant the mailbox worker the **user** policy on your chosen credential for daily imports. For manual checks, grant the Google Workspace API the same policy. Each executing workload also needs access to the designated email extraction Agent. A unique credential name within the worker’s accessible configurations allows the platform to select the intended account. The connector verifies the resulting credential UID before submitting email content.
+
+Operators configure a dedicated, tool-free Main Sequence Agent in the target Environment and set `GOOGLE_MAIL_AGENT_UID` on the connector API and mailbox worker. Grant the API and worker use of this Agent. Provision this setting for production after validating two isolated test mailboxes on the hosted runtime. The daily orchestrator needs runner access to the worker. The workflow declares the Job and API resource policies. The platform session owner, an administrator of the same Organization, and platform superusers can read Agent session history. History includes submitted content and model output, including partial runs. The connector sets no automatic deletion interval. History persists until platform deletion. Confirm the retention and access arrangements with mailbox owners before enrollment.
+
+
+### Use Gmail labels for email imports
+
+In **Email imports**, select **Label rules**, choose **Inbox** or **Sent**, then **Add rule**. Choose an existing Gmail label and the ERP concepts it applies to. **Suggest concepts** gives the subject classifier a hint. **Route directly** lets a matching message reach one eligible extractor even when its subject is vague. Choose **Save rules** to apply the settings to future checks. To return to subject-only classification, remove all rules and save.
+
+The same rules apply to **Check now** and daily imports. Each destination still needs its own enrollment. Gmail filters can apply your labels automatically. An incoming message archived by a Gmail filter is outside the Inbox import.
 
 ## Connector-owned OAuth client credentials
 

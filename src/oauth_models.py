@@ -4,7 +4,7 @@ from uuid import UUID
 
 from metatables import PlatformManagedMetaTable, schema_table_name
 from metatables.encryption import EncryptedString
-from sqlalchemy import BigInteger, CheckConstraint, String, UniqueConstraint
+from sqlalchemy import BigInteger, CheckConstraint, ForeignKeyConstraint, Index, String, UniqueConstraint, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 NAMESPACE = "erp-connector-google-workspace"
@@ -88,6 +88,10 @@ class Connection(PlatformManagedMetaTable, Base):
             "Google scopes",
             "Space-separated Google API scopes confirmed by the token exchange.",
         ),
+    )
+    fence_bindings: Mapped[str] = mapped_column(
+        String(256), server_default=text("''"),
+        info=describe("CRM workflows used", "Workflows that must acknowledge closure of this Google connection generation."),
     )
     refresh_token: Mapped[str | None] = mapped_column(
         EncryptedString(secret=KEY_SECRET),
@@ -256,4 +260,105 @@ class OAuthClient(PlatformManagedMetaTable, Base):
     )
 
 
-MODELS = (Connection, OAuthAttempt, OAuthClient)
+class MailWork(PlatformManagedMetaTable, Base):
+    __tablename__ = schema_table_name("erp_connector_google_workspace", "mail_work")
+    __metatable_identifier__ = "erp_connector_google_workspace.mail_work"
+    __metatable_namespace__ = NAMESPACE
+    __metatable_description__ = "Actor-scoped Gmail import enrollments, message checkpoints and unresolved review evidence."
+    __metatable_labels__ = ["integration", "google-workspace", "email-import"]
+    __table_args__ = (
+        Index(
+            "ix_google_mail_schedule_due",
+            "environment_uid", "installation_uid", "status", "scheduled_at", "uid",
+        ),
+    )
+
+    uid: Mapped[UUID] = mapped_column(primary_key=True, info=describe("Import ID", "Stable source event or enrollment."))
+    environment_uid: Mapped[UUID] = mapped_column(info=describe("Environment", "Authorized ERP environment."))
+    installation_uid: Mapped[UUID] = mapped_column(info=describe("Installation", "Owning connector installation."))
+    actor_uid: Mapped[UUID] = mapped_column(info=describe("Owner", "Authorized mailbox owner."))
+    parent_uid: Mapped[UUID] = mapped_column(info=describe("Enrollment", "Enrollment owning this import state."))
+    scheduled_at: Mapped[int | None] = mapped_column(
+        BigInteger, server_default=text("0"),
+        info=describe(
+            "Next automatic check",
+            "UTC epoch seconds for a due enrollment, including retry delays. Null for manual-only work.",
+        ),
+    )
+    status: Mapped[str] = mapped_column(String(40), info=describe("Status", "Import outcome or execution state."))
+    version: Mapped[int] = mapped_column(BigInteger, info=describe("Version", "Optimistic concurrency fence."))
+    private_data: Mapped[str] = mapped_column(EncryptedString(secret=KEY_SECRET), info=describe("Import evidence", "Encrypted scoped enrollment or minimal review evidence."))
+
+
+class MailModelProfile(PlatformManagedMetaTable, Base):
+    __tablename__ = schema_table_name("erp_connector_google_workspace", "mail_model_profile")
+    __metatable_identifier__ = "erp_connector_google_workspace.mail_model_profile"
+    __metatable_namespace__ = NAMESPACE
+    __metatable_description__ = "An immutable provider, model and thinking setting available to the email extraction Job in one connector installation."
+    __metatable_labels__ = ["integration", "google-workspace", "email-import"]
+    __table_args__ = (UniqueConstraint("environment_uid", "installation_uid", "uid"),)
+
+    uid: Mapped[UUID] = mapped_column(
+        primary_key=True, info=describe("Model profile", "Stable identity of this model selection.")
+    )
+    environment_uid: Mapped[UUID] = mapped_column(
+        info=describe("Environment", "Verified ERP Environment.")
+    )
+    installation_uid: Mapped[UUID] = mapped_column(
+        info=describe("Installation", "Owning GoogleConnector installation.")
+    )
+    provider: Mapped[str] = mapped_column(
+        String(64), info=describe("Provider", "DSPy provider identifier.")
+    )
+    model: Mapped[str] = mapped_column(
+        String(180), info=describe("Model", "Exact provider model identifier.")
+    )
+    thinking_level: Mapped[str] = mapped_column(
+        String(16),
+        info=describe("Thinking level", "Requested reasoning effort, or provider default."),
+    )
+
+
+class MailExtractionJobConfig(PlatformManagedMetaTable, Base):
+    __tablename__ = schema_table_name("erp_connector_google_workspace", "mail_job_config")
+    __metatable_identifier__ = "erp_connector_google_workspace.mail_job_config"
+    __metatable_namespace__ = NAMESPACE
+    __metatable_description__ = "The model profile used by the daily email extraction Job for a GoogleConnector installation."
+    __metatable_labels__ = ["integration", "google-workspace", "email-import"]
+    __table_args__ = (
+        UniqueConstraint("environment_uid", "installation_uid"),
+        ForeignKeyConstraint(
+            ["environment_uid", "installation_uid", "model_profile_uid"],
+            [
+                MailModelProfile.environment_uid,
+                MailModelProfile.installation_uid,
+                MailModelProfile.uid,
+            ],
+        ),
+    )
+
+    uid: Mapped[UUID] = mapped_column(
+        primary_key=True, info=describe("Configuration", "Stable extraction Job settings identity.")
+    )
+    environment_uid: Mapped[UUID] = mapped_column(
+        info=describe("Environment", "Verified ERP Environment.")
+    )
+    installation_uid: Mapped[UUID] = mapped_column(
+        info=describe("Installation", "Owning GoogleConnector installation.")
+    )
+    model_profile_uid: Mapped[UUID] = mapped_column(
+        info=describe("Analysis model", "Selected model profile for classification and extraction.")
+    )
+    version: Mapped[int] = mapped_column(
+        BigInteger, info=describe("Version", "Concurrent settings update fence.")
+    )
+
+
+MODELS = (
+    Connection,
+    OAuthAttempt,
+    OAuthClient,
+    MailWork,
+    MailModelProfile,
+    MailExtractionJobConfig,
+)

@@ -12,6 +12,7 @@ from src.capabilities import (
     CONTACTS_BINDING,
     CONTACTS_SCOPE,
     SOURCES,
+    WORKSPACE_READ_PERMISSIONS,
     granted_scopes,
     requested_scopes,
     required_scopes,
@@ -42,6 +43,7 @@ class OAuthLifecycle:
 
     @staticmethod
     def summary(row):
+        scopes = granted_scopes(row) if row["status"] == "connected" else frozenset()
         return {
             "uid": row["uid"],
             "status": "disconnect_pending"
@@ -52,8 +54,9 @@ class OAuthLifecycle:
             "revocation_status": row["revocation_status"],
             "granted_sources": [
                 source for key, source in SOURCES.items()
-                if row["status"] == "connected" and required_scopes(key) <= granted_scopes(row)
+                if required_scopes(key) <= scopes
             ],
+            "missing_permissions": [name for name, scope in WORKSPACE_READ_PERMISSIONS.items() if scope not in scopes],
         }
 
     def _matches_destination(self, row: dict, binding: Binding) -> bool:
@@ -88,7 +91,7 @@ class OAuthLifecycle:
             nonce=nonce,
             expires_at=int(self.clock()) + 600,
             status="waiting",
-            private_state=verifier,
+            private_state=json.dumps({"verifier": verifier, "scopes": requested}),
         )
         return {
             "attempt_uid": attempt_uid,
@@ -126,11 +129,17 @@ class OAuthLifecycle:
             ):
                 raise OAuthUnavailable("Consent no longer matches the connection")
             existing = granted_scopes(active) if active["status"] == "connected" else frozenset()
-            verifier = self.store.private_value(attempt, row, "private_state")
+            private_state = self.store.private_value(attempt, row, "private_state")
+            if private_state.startswith("{"):
+                request = json.loads(private_state)
+                verifier, desired = request["verifier"], set(request["scopes"])
+            else:
+                # Older attempts stored only the PKCE verifier. Account sign-in requested identity only.
+                verifier = private_state
+                desired = existing if binding == ACCOUNT_BINDING else set(requested_scopes(binding, existing))
             result = self.google.exchange(code, verifier, row["nonce"], existing | required_scopes(binding))
             if active["status"] == "connected" and result["subject"] != active["subject"]:
                 raise OAuthUnavailable("Use the currently connected Google account to add access")
-            desired = set(requested_scopes(binding, existing))
             result["scopes"] = sorted(desired & set(result["scopes"]))
             self.store.update_attempt(
                 row,
@@ -190,6 +199,7 @@ class OAuthLifecycle:
             destination_local_origin=self.peers.crm_local_origin,
             revocation_status=None,
             revoke_after=None,
+            **({"fence_bindings": ""} if row["status"] == "disconnected" else {}),
         )
         return self.summary(updated)
 
@@ -260,6 +270,7 @@ class OAuthLifecycle:
             or not required_scopes(binding) <= granted_scopes(row)
         ):
             return False
+        self.store.remember_fence(row, binding)
         return self._fence(actor, row, "open", binding)
 
     def _fence(self, actor: UUID, row: dict, action: str, binding: str) -> bool:
@@ -292,10 +303,9 @@ class OAuthLifecycle:
 
     def _finish_close(self, actor: UUID, row: dict) -> dict:
         if row["status"] == "closing":
-            scopes = granted_scopes(row)
             closed = [
                 self._fence(actor, row, "close", binding)
-                for binding in SOURCES if required_scopes(binding) <= scopes
+                for binding in row["fence_bindings"].split()
             ]
             if not all(closed):
                 return row

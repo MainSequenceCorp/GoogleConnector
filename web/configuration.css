@@ -1,0 +1,52 @@
+.workspace-account {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--application-card-header-gap);
+  overflow-wrap: anywhere;
+}
+
+.workspace-account > *,
+.workspace-copy {
+  min-inline-size: 0;
+}
+
+.workspace-copy {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.workspace-guide-link { text-decoration: underline; text-underline-offset: 0.15em; }
+
+.label-rule {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+  gap: var(--application-card-header-gap, 0.75rem);
+  min-inline-size: 0;
+  margin: 0;
+}
+.label-rule > * { min-inline-size: 0; }
+.label-rule__notice { grid-column: 1 / -1; margin: 0; }
+
+.workspace-email-body {
+  white-space: pre-wrap;
+}
+
+.workspace-heading, .workspace-permissions > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--application-card-header-gap);
+}
+.workspace-stack, .workspace-permissions {
+  display: grid;
+  gap: var(--application-card-header-gap);
+}
+.workspace-permissions { max-inline-size: 30rem; margin: 0; }
+.workspace-permissions dd { margin: 0; color: var(--muted-foreground); }
+.workspace-search { display: flex; flex-wrap: wrap; align-items: end; gap: var(--application-card-header-gap); }
+.workspace-search > .erp-form-field { flex: 1 1 16rem; min-inline-size: 0; }
+
+.workspace-contact { display: grid; justify-items: start; min-inline-size: 0; overflow-wrap: anywhere; }

@@ -78,9 +78,10 @@ def local_app(*, google_http=None, verify_token=None) -> FastAPI:
         assert pilot is not None
         if request.state.contacts_peer:
             uid = pilot.binding.destination_workload_uid
-        else:
-            uid = UUID(str(User.get_logged_user().uid))
-        return Principal(pilot.binding.environment_uid, uid, uid)
+            return Principal(pilot.binding.environment_uid, uid, uid)
+        person = User.get_logged_user()
+        uid = UUID(str(person.uid))
+        return Principal(pilot.binding.environment_uid, uid, uid, person.is_organization_admin is True)
 
     name = "FASTAPI_PUBLIC_INGRESS"
     old = os.environ.get(name)

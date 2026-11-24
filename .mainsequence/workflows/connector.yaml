@@ -4,6 +4,12 @@ resources:
   - key: google-workspace
     kind: fastapi
     access:
+      branch: reader
+      resources:
+        - key: email-object-extraction
+          policy: viewer
+        - key: email-owner-worker
+          policy: viewer
       branches:
         - repository: MetaTables
           policy: reader
@@ -47,6 +53,44 @@ resources:
       automatic_redeployment:
         enabled: true
         tag_regex: '^v[0-9]+[.][0-9]+[.][0-9]+-connector$'
+  - key: email-object-extraction
+    kind: job
+    access:
+      resources:
+        - key: google-workspace
+          policy: user
+        - key: email-owner-worker
+          policy: runner
+    spec:
+      name: Google email object extraction
+      execution_path: jobs/import_mail.py
+      scheduled_command_args: ["--extract"]
+      cpu_request: "0.5"
+      memory_request: "1"
+      max_runtime_seconds: 1800
+      task_schedule:
+        schedule:
+          type: crontab
+          expression: '0 0 * * *'
+          timezone: UTC
+      automatic_redeployment:
+        enabled: true
+        tag_regex: '^v[0-9]+[.][0-9]+[.][0-9]+-connector$'
+  - key: email-owner-worker
+    kind: job
+    access:
+      resources:
+        - key: google-workspace
+          policy: user
+    spec:
+      name: Google mailbox owner extraction
+      execution_path: jobs/import_owner.py
+      cpu_request: "0.5"
+      memory_request: "1"
+      max_runtime_seconds: 3600
+      automatic_redeployment:
+        enabled: true
+        tag_regex: '^v[0-9]+[.][0-9]+[.][0-9]+-connector$'
   - key: register-google-workspace
     kind: job
     access:
@@ -82,3 +126,11 @@ execution:
       run_job: register-google-workspace
       image_from: image
       needs: [api, site]
+    verify-extraction:
+      run_job: email-object-extraction
+      image_from: image
+      needs: [api]
+    verify-owner-worker:
+      run_job: email-owner-worker
+      image_from: image
+      needs: [api]

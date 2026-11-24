@@ -52,6 +52,7 @@ class Principal:
     environment_uid: UUID
     caller_uid: UUID
     actor_uid: UUID
+    is_organization_admin: bool = False
 
 
 class RedemptionInput(BaseModel):
@@ -124,7 +125,6 @@ class ContactsPilot:
         capability: str = CAPABILITY,
         required_scope: str = CONTACTS_SCOPE,
         read_page: Callable | None = None,
-        deliver_evidence: Callable | None = None,
     ):
         if len(sealing_key) != 32:
             raise ValueError("The claim key must be 256 bits")
@@ -133,7 +133,6 @@ class ContactsPilot:
         self.capability = capability
         self.required_scope = required_scope
         self.read_page = read_page
-        self.deliver_evidence = deliver_evidence
         self.find_active_grant = find_active_grant
         self.may_use = may_use
         self.cipher = AESGCM(sealing_key)
@@ -196,7 +195,7 @@ class ContactsPilot:
         )
         return base64.urlsafe_b64encode(nonce + ciphertext).decode("ascii")
 
-    def preview(self, principal: Principal, query: PreviewInput) -> PreviewResult:
+    def preview(self, principal: Principal, query: PreviewInput, *, read_only: bool = False) -> PreviewResult:
         actor = principal.actor_uid
         if (
             principal.caller_uid == self.binding.destination_workload_uid
@@ -218,7 +217,7 @@ class ContactsPilot:
         current = self.current_grant(principal, query.binding, actor)
         if current.identity() != grant.identity():
             raise AdmissionDenied("The Google connection changed during preview")
-        if page.items and self.open_fence:
+        if page.items and self.open_fence and not read_only:
             if not self.open_fence(actor, grant):
                 raise AdmissionDenied("CRM did not admit the current Google grant")
             if (
@@ -233,7 +232,7 @@ class ContactsPilot:
                     claim_token=self._seal(actor, grant, item, "resolve"),
                     commit_claim_token=(
                         self._seal(actor, grant, item, "commit")
-                        if self.open_fence
+                        if self.open_fence and not read_only
                         else None
                     ),
                 )
@@ -249,30 +248,7 @@ class ContactsPilot:
             raise AdmissionDenied("The destination workload is required")
         return self._open_claim(principal, command)
 
-    def deliver(self, principal, reference, review, commit):
-        actor = principal.actor_uid
-        if principal.caller_uid != actor or actor == self.binding.destination_workload_uid or not self.deliver_evidence:
-            raise AdmissionDenied("Select evidence as the signed-in account owner")
-        items = []
-        for purpose, token in (("resolve", review), ("commit", commit)):
-            if not token:
-                continue
-            evidence = self._open_claim(principal, RedemptionInput(
-                binding=self.binding.key, actor_uid=actor, claim_token=token, purpose=purpose,
-            )).model_dump(mode="json")
-            if items and any(items[0]["evidence"].get(k) != evidence.get(k)
-                             for k in ("external_id", "payload_hash", "connection_uid", "generation")):
-                raise AdmissionDenied("The selected evidence changed")
-            items.append({"purpose": purpose, "reference": str(reference), "evidence": evidence})
-        if len(items) == 2 and items[1]["evidence"].get("candidate"):
-            items[0]["evidence"]["candidate"] = items[1]["evidence"]["candidate"]
-        grant = self.current_grant(principal, self.binding.key, actor)
-        delivery = self.deliver_evidence(self.binding, actor, grant.binding_generation, items)
-        if not delivery:
-            raise AdmissionDenied("ERP could not accept the selection")
-        return delivery
-
-    def _open_claim(self, principal, command):
+    def _open_claim(self, principal, command, *, grant=None):
         if command.purpose == "commit" and not self.open_fence:
             raise AdmissionDenied("This connector binding supports read-only claims")
         actor = command.actor_uid
@@ -293,7 +269,8 @@ class ContactsPilot:
             raise AdmissionDenied("The Google claim is invalid") from exc
         if claims["expires_at"] <= self.clock():
             raise AdmissionDenied("The Google review expired")
-        grant = self.current_grant(principal, command.binding, actor)
+        if grant is None:
+            grant = self.current_grant(principal, command.binding, actor)
         if (
             claims["connection_uid"] != str(grant.connection_uid)
             or claims["subject"] != grant.subject

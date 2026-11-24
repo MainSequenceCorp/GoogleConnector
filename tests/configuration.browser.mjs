@@ -1,11 +1,12 @@
 // Run with the ERP modal browser test and an isolated, configured Google provider fixture.
 import assert from "node:assert/strict";
 
-export const heading = "Google account";
+export const ready = frame => frame.getByRole("region", { name: "Google Workspace connection", exact: true });
 export const fixtureWrites = ["/api/connector/v1/oauth/start/"];
 
 export async function exercise(frame, backend) {
-  await frame.getByRole("button", {name: "Connect Google Workspace"}).click();
+  await frame.locator("body").evaluate(() => { window.open = () => null; });
+  await frame.getByRole("button", {name: "Connect Google account", exact: true}).click();
   const link = frame.getByRole("link", {name: "Authorize Google in a new tab"});
   await link.waitFor();
   const authorization = new URL(await link.getAttribute("href"));

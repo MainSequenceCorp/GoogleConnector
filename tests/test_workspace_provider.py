@@ -21,6 +21,7 @@ from src.capabilities import (
     CONTACTS_SCOPE,
     GMAIL_BINDING,
     GMAIL_SCOPE,
+    SUPPORTED_SCOPES,
 )
 from src.gmail import GoogleGmail
 from src.lifecycle import OAuthLifecycle
@@ -228,7 +229,7 @@ class GmailReleaseReadTests(unittest.TestCase):
 
 
 class ConsentDestinationTests(unittest.TestCase):
-    def test_account_connection_keeps_data_scopes_out_of_initial_consent(self):
+    def test_workspace_consent_requests_all_reads_and_keeps_only_approved_scopes(self):
         actor, scope, installation, destination, workload, connection_uid = (
             uuid4() for _ in range(6)
         )
@@ -247,7 +248,7 @@ class ConsentDestinationTests(unittest.TestCase):
         peers = SimpleNamespace(crm_local_origin=None, may_use=Mock(return_value=False))
         lifecycle = OAuthLifecycle(binding, store, google, peers)
         started = lifecycle.start(actor, ACCOUNT_BINDING)
-        self.assertEqual(google.url.call_args.args[-1], ())
+        self.assertEqual(set(google.url.call_args.args[-1]), SUPPORTED_SCOPES)
         saved = store.create_attempt.call_args.kwargs
         self.assertEqual(saved["binding"], ACCOUNT_BINDING)
         attempt = {
@@ -255,31 +256,36 @@ class ConsentDestinationTests(unittest.TestCase):
             "expected_version": row["version"], "connection_uid": row["uid"],
         }
         store.by_state.return_value = attempt
-        store.private_value.return_value = "fixture-verifier"
+        store.private_value.return_value = saved["private_state"]
         self.assertTrue(lifecycle.callback("fixture-state", "fixture-code", None))
         peers.may_use.assert_not_called()
         self.assertEqual(google.exchange.call_args.args[-1], frozenset())
         result = store.update_attempt.call_args.kwargs["private_state"]
-        self.assertEqual(json.loads(result)["scopes"], [])
+        self.assertEqual(json.loads(result)["scopes"], [CONTACTS_SCOPE])
 
         store.get_attempt.return_value = {**attempt, "status": "ready"}
         store.private_value.return_value = result
         store.activate.side_effect = lambda previous, _, **changes: {**previous, **changes}
-        self.assertEqual(lifecycle.complete(actor, started["attempt_uid"], ACCOUNT_BINDING)["granted_sources"], [])
+        completed = lifecycle.complete(actor, started["attempt_uid"], ACCOUNT_BINDING)
+        self.assertEqual(completed["granted_sources"], ["contacts"])
+        self.assertEqual(set(completed["missing_permissions"]), {"gmail", "calendar_events", "calendar_list"})
         row.update(
-            status="connected", subject="original", granted_scopes="",
+            status="connected", subject="original", granted_scopes=CONTACTS_SCOPE,
             destination_release_uid=str(destination), destination_local_origin=None,
         )
-        with self.assertRaises(LifecycleConflict):
-            lifecycle.start(actor, ACCOUNT_BINDING)
+        lifecycle.start(actor, ACCOUNT_BINDING)
+        self.assertEqual(set(google.url.call_args.args[-1]), SUPPORTED_SCOPES)
 
-        # Adding a feature to an identity-only account still checks both policy and account identity.
+        # A combined access update must keep the same Google account.
         peers.may_use.return_value = True
-        store.by_state.return_value = {**attempt, "binding": CONTACTS_BINDING, "status": "waiting"}
-        store.private_value.return_value = "fixture-verifier"
+        store.by_state.return_value = {**attempt, "status": "waiting"}
+        store.private_value.return_value = store.create_attempt.call_args.kwargs["private_state"]
         google.exchange.return_value = {**google.exchange.return_value, "subject": "another-account"}
         self.assertFalse(lifecycle.callback("fixture-state", "fixture-code", None))
-        peers.may_use.assert_called_once()
+        self.assertEqual(google.exchange.call_args.args[-1], frozenset({CONTACTS_SCOPE}))
+        row["granted_scopes"] = " ".join(SUPPORTED_SCOPES)
+        with self.assertRaises(LifecycleConflict):
+            lifecycle.start(actor, ACCOUNT_BINDING)
 
     def test_additive_consent_cannot_retarget_a_connected_grant(self):
         actor, environment, installation, connection_uid, old_release, new_release, caller = (
@@ -298,7 +304,8 @@ class ConsentDestinationTests(unittest.TestCase):
             "status": "connected",
             "subject": "stored-account",
             "display_email": "owner@example.com",
-            "granted_scopes": f"{CONTACTS_SCOPE} {GMAIL_SCOPE}",
+            "granted_scopes": " ".join(SUPPORTED_SCOPES),
+            "fence_bindings": f"{CONTACTS_BINDING} {GMAIL_BINDING}",
             "destination_release_uid": str(old_release),
             "destination_local_origin": old_origin,
             "revocation_status": None,

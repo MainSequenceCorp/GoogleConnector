@@ -13,12 +13,14 @@ from metatables import configure_local_client
 from metatables.encryption import Keyring, keyring_for_secret, set_keyring_source
 
 from mainsequence.client import ResourceRelease
+from erp_mail_contracts import ImportResult
 from src.calendar import CAPABILITY as CALENDAR_CAPABILITY
 from src.calendar import GoogleCalendar
 from src.capabilities import (
     CALENDAR_BINDING,
     CALENDAR_SCOPE,
     CONTACTS_BINDING,
+    PEOPLE_BINDING,
     GMAIL_BINDING,
     GMAIL_SCOPE,
 )
@@ -121,7 +123,7 @@ class ERPReleasePeers:
         self.peer_key = peer_key
         self.settings_release_uid = settings_release_uid
 
-    def _post(self, origin, uid, route, data):
+    def _post(self, origin, uid, route, data, *, record_errors=False):
         try:
             if self.peer_key:
                 # A saved fence may refer to an earlier, already approved
@@ -158,6 +160,11 @@ class ERPReleasePeers:
                 )
             else:
                 return None
+            if record_errors and response.status_code in (400, 401, 403, 404, 409, 410, 422):
+                payload = response.json()
+                detail = payload.get("detail") or payload.get("error", {}).get("message")
+                return {"status": "rejected", "code": response.status_code,
+                        "reason": detail if isinstance(detail, str) else "CRM rejected the selected record."}
             response.raise_for_status()
             document = response.json()
             return document if isinstance(document, dict) else None
@@ -165,12 +172,12 @@ class ERPReleasePeers:
             # Neither policy outages nor missing acknowledgements admit activity.
             return None
 
-    def may_use(self, binding: Binding, actor: UUID) -> int:
+    def may_use(self, binding: Binding, actor: UUID, *, operation="read") -> int:
         result = self._post(
             self.settings_local_origin,
             self.settings_release_uid,
             ADMISSION.format(binding=binding.key),
-            {"actor_uid": str(actor)},
+            {"actor_uid": str(actor), **({"operation": operation} if operation != "read" else {})},
         )
         if (
             result
@@ -184,13 +191,30 @@ class ERPReleasePeers:
             return result["binding_generation"]
         return 0
 
-    def deliver(self, binding, actor, generation, items):
+    def add_directory_person(self, command):
+        from src.provider_http import ProviderReadError
+
         result = self._post(self.settings_local_origin, self.settings_release_uid,
-            f"/api/erp/v1/integrations/{binding.key}/evidence/", {
-                "actor_uid": str(actor), "installation_uid": str(binding.installation_uid),
-                "binding_generation": generation, "items": items,
-            })
-        return result if result and result.get("accepted") == len(items) else None
+                            f"/api/erp/v1/integrations/{PEOPLE_BINDING}/directory-person/", command, record_errors=True)
+        if not result:
+            raise ProviderReadError("Could not confirm this person was added. Try again to check.")
+        return result
+
+    def record_import(self, key, command):
+        result = self._post(self.settings_local_origin, self.settings_release_uid,
+                            f"/api/erp/v1/integrations/{key}/record-import/", command, record_errors=True)
+        if result is None:
+            from src.provider_http import ProviderReadError
+            raise ProviderReadError("CRM could not confirm this request. Reopen the selection to check its result.")
+        return result
+
+    def import_event(self, binding_key, command):
+        result = self._post(self.settings_local_origin, self.settings_release_uid,
+            f"/api/erp/v1/integrations/{binding_key}/mail-import/", command.model_dump(mode="json"))
+        if result is None:
+            from src.provider_http import ProviderReadError
+            raise ProviderReadError("ERP could not confirm this email import; the same event will be reconciled")
+        return ImportResult.model_validate(result)
 
     def fence(self, *, release_uid: UUID, local_origin: str | None, data: dict) -> bool:
         result = self._post(local_origin, release_uid, FENCE, data)
@@ -216,6 +240,8 @@ class WorkspaceSources:
     calendar_provider: GoogleCalendar
     correspondents: ContactsPilot
     gmail_reads: GmailReleaseReads
+    mail_import: object | None = None
+    directory_contacts: ContactsPilot | None = None
 
 
 class MissingOAuthRegistration(RuntimeError):
@@ -292,17 +318,31 @@ def services(*, local: bool, google_http=None, verify_token=None):
         binding,
         GooglePeopleContacts(provider),
         find_active_grant=lifecycle.active_grant,
-        may_use=peers.may_use, deliver_evidence=peers.deliver,
+        may_use=peers.may_use,
         sealing_key=key,
         access_token=lifecycle.refresh,
         open_fence=lifecycle.open_fence,
     )
     calendar = GoogleCalendar(provider)
     gmail = GoogleGmail(provider)
+    from src.mail_import import MailImport
+    from src.mail_reader import ImportMailbox
+    from src.mail_work import WorkStore
+
+    from src.mail_subscription import OwnerModelSettings
+
+    work = WorkStore(store)
+    imports = MailImport(binding, lifecycle, ImportMailbox(gmail), None, work, "", job_settings=OwnerModelSettings(work))
     workspace = WorkspaceSources(
+        directory_contacts=ContactsPilot(
+            replace(binding, key=PEOPLE_BINDING, workflow="directory-person"),
+            GooglePeopleContacts(provider), find_active_grant=lifecycle.active_grant,
+            may_use=peers.may_use, sealing_key=key, access_token=lifecycle.refresh,
+        ),
+        mail_import=imports,
         calendar=ContactsPilot(
             replace(binding, key=CALENDAR_BINDING, workflow="review-calendar-interaction"),
-            None, find_active_grant=lifecycle.active_grant, may_use=peers.may_use, deliver_evidence=peers.deliver,
+            None, find_active_grant=lifecycle.active_grant, may_use=peers.may_use,
             sealing_key=key, capability=CALENDAR_CAPABILITY, required_scope=CALENDAR_SCOPE,
             read_page=calendar.page,
             access_token=partial(lifecycle.refresh, scope=CALENDAR_SCOPE),
@@ -311,7 +351,7 @@ def services(*, local: bool, google_http=None, verify_token=None):
         calendar_provider=calendar,
         correspondents=ContactsPilot(
             replace(binding, key=GMAIL_BINDING, workflow="review-gmail-correspondent"),
-            None, find_active_grant=lifecycle.active_grant, may_use=peers.may_use, deliver_evidence=peers.deliver,
+            None, find_active_grant=lifecycle.active_grant, may_use=peers.may_use,
             sealing_key=key, capability=GMAIL_CORRESPONDENTS, required_scope=GMAIL_SCOPE,
             read_page=gmail.correspondents,
             access_token=partial(lifecycle.refresh, scope=GMAIL_SCOPE),

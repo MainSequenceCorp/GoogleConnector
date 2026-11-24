@@ -15,7 +15,7 @@
     "@dev-mainsequence/command-center-sdk": "0.5.19",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "@dev-mainsequence/erp-connector-base": "file:vendor/dev-mainsequence-erp-connector-base-0.1.0.tgz"
+    "@dev-mainsequence/erp-connector-base": "file:vendor/dev-mainsequence-erp-connector-base-0.1.3.tgz"
   },
   "devDependencies": {
     "@types/node": "24.13.6",

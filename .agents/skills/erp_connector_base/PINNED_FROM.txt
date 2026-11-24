@@ -1,0 +1,7 @@
+schema=1
+library_name=erp-connector-base
+namespace=erp_connector_base
+pinned_version=0.1.2
+skills_path=/home/jose/mainsequence-dev/main-sequence-workbench/projects/googleconnector-5d9fa735-92a5-4c94-88b5-2ca6574d4f2d/.venv/lib/python3.13/site-packages/erp_connector_base/_skills
+copied_at_utc=2026-11-23T21:31:32Z
+command=erp-connector-base copy-skills

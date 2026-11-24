@@ -51,6 +51,10 @@ class OAuthStore:
 
     @cached_property
     def data_source_uid(self):
+        return self.verified_data_source(self.local_source)
+
+    @staticmethod
+    def verified_data_source(local_source):
         expected = {
             model.__metatable_identifier__: model.__tablename__ for model in MODELS
         }
@@ -64,7 +68,7 @@ class OAuthStore:
                 row.management_mode != "platform_managed"
                 or row.schema_management_mode != "alembic_managed"
                 or row.migration_namespace != NAMESPACE
-                or row.alembic_revision != "0003"
+                or row.alembic_revision != "0007"
                 or not any(namespace.name == NAMESPACE for namespace in row.namespaces)
                 for row in rows
             )
@@ -72,7 +76,7 @@ class OAuthStore:
             raise RuntimeError("Connector OAuth migration bindings are incomplete")
         sources = {str(row.data_source_uid) for row in rows}
         if len(sources) != 1 or (
-            self.local_source and sources != {str(self.local_source)}
+            local_source and sources != {str(local_source)}
         ):
             raise RuntimeError(
                 "Connector OAuth tables do not match the selected DataSource"
@@ -167,6 +171,25 @@ class OAuthStore:
     def update_connection(self, row, **values):
         self.write(self._connection_change(row, values))
         return self.get_connection(UUID(row["actor_uid"]))
+
+    def remember_fence(self, row, binding):
+        # Persist before calling CRM so a concurrent disconnect also closes an in-flight open.
+        # Adding a workflow must not invalidate a pending Google consent for the same account.
+        while binding not in row["fence_bindings"].split():
+            previous = row["fence_bindings"]
+            try:
+                self.write(guard(
+                    update(connection).where(
+                        connection.c.uid == UUID(row["uid"]), connection.c.status == "connected",
+                        connection.c.version == row["version"], connection.c.fence_bindings == previous,
+                    ).values(fence_bindings=" ".join([*previous.split(), binding])).returning(connection.c.uid)
+                ))
+                return
+            except LifecycleConflict:
+                current = self.get_connection(UUID(row["actor_uid"]))
+                if not current or current["version"] != row["version"] or current["fence_bindings"] == previous:
+                    raise
+                row = current
 
     def create_attempt(self, row, **values):
         self.write(
