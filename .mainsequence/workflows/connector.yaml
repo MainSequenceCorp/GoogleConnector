@@ -18,7 +18,6 @@ resources:
       automatic_deployment: true
       automatic_redeployment:
         enabled: true
-        tag_regex: '^v[0-9]+[.][0-9]+[.][0-9]+-connector$'
       public_ingress:
         - method: GET
           path: /integrations/google-workspace/oauth/callback/
@@ -34,7 +33,6 @@ resources:
       automatic_deployment: true
       automatic_redeployment:
         enabled: true
-        tag_regex: '^v[0-9]+[.][0-9]+[.][0-9]+-connector$'
       build_environment:
         VITE_CONNECTOR_FASTAPI_RELEASE_UID:
           resource_release: {repository: GoogleConnector, key: google-workspace}
@@ -52,7 +50,6 @@ resources:
       max_runtime_seconds: 900
       automatic_redeployment:
         enabled: true
-        tag_regex: '^v[0-9]+[.][0-9]+[.][0-9]+-connector$'
   - key: email-object-extraction
     kind: job
     access:
@@ -75,7 +72,6 @@ resources:
           timezone: UTC
       automatic_redeployment:
         enabled: true
-        tag_regex: '^v[0-9]+[.][0-9]+[.][0-9]+-connector$'
   - key: email-owner-worker
     kind: job
     access:
@@ -90,7 +86,6 @@ resources:
       max_runtime_seconds: 3600
       automatic_redeployment:
         enabled: true
-        tag_regex: '^v[0-9]+[.][0-9]+[.][0-9]+-connector$'
   - key: register-google-workspace
     kind: job
     access:
@@ -106,7 +101,6 @@ resources:
       max_runtime_seconds: 180
       automatic_redeployment:
         enabled: true
-        tag_regex: '^v[0-9]+[.][0-9]+[.][0-9]+-connector$'
 execution:
   steps:
     image:
