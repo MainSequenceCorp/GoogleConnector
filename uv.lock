@@ -430,14 +430,14 @@ wheels = [
 
 [[package]]
 name = "erp-connector-base"
-version = "0.1.6"
-source = { path = "vendor/erp_connector_base-0.1.6-py3-none-any.whl" }
+version = "0.1.7"
+source = { path = "vendor/erp_connector_base-0.1.7-py3-none-any.whl" }
 dependencies = [
     { name = "mainsequence" },
     { name = "mainsequence-metatable" },
 ]
 wheels = [
-    { filename = "erp_connector_base-0.1.6-py3-none-any.whl", hash = "sha256:a52d3be7439d2222ba6656771fa3af012d840a9c5ecb50080f8bdbd3ebc44caa" },
+    { filename = "erp_connector_base-0.1.7-py3-none-any.whl", hash = "sha256:9a234e8ee9cd6796fc4f08605e45ddeeddcdc7a752ad27bb0454dc09543acdc3" },
 ]
 
 [package.metadata]
@@ -572,7 +572,7 @@ requires-dist = [
     { name = "cryptography", specifier = ">=50,<51" },
     { name = "dspy", specifier = ">=3.5,<4" },
     { name = "email-validator", specifier = ">=2.2,<3" },
-    { name = "erp-connector-base", path = "vendor/erp_connector_base-0.1.6-py3-none-any.whl" },
+    { name = "erp-connector-base", path = "vendor/erp_connector_base-0.1.7-py3-none-any.whl" },
     { name = "erp-mail-contracts", path = "vendor/erp_mail_contracts-0.1.3-py3-none-any.whl" },
     { name = "fastapi", specifier = ">=0.110,<1" },
     { name = "httpx", specifier = ">=0.28,<1" },

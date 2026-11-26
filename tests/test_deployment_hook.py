@@ -76,6 +76,7 @@ class DeploymentHookTests(unittest.TestCase):
                 "site_origin": site.public_url,
                 "site_release_uid": site.uid,
                 "site_revision_uid": site.active_revision,
+                "required_module_keys": [],
             },
         )
 

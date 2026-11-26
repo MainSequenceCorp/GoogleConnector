@@ -1,0 +1,5 @@
+{
+  "connector_key": "google-workspace",
+  "site_name": "Google Workspace configuration",
+  "required_module_keys": []
+}

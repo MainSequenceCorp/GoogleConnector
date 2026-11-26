@@ -8,7 +8,7 @@ from zipfile import ZipFile
 
 _vendor = Path(__file__).resolve().parent.parent / "vendor"
 _private_packages = None
-for _package, _version in (("erp_connector_base", "0.1.6"), ("erp_mail_contracts", "0.1.3")):
+for _package, _version in (("erp_connector_base", "0.1.7"), ("erp_mail_contracts", "0.1.3")):
     if find_spec(_package) is None:
         _wheel = _vendor / f"{_package}-{_version}-py3-none-any.whl"
         if not _wheel.is_file():
