@@ -125,6 +125,25 @@ class DeploymentHookTests(unittest.TestCase):
         self.assertEqual(response.headers["cache-control"], "no-store")
         self.assertNotIn(b"fixture-code", response.body)
 
+    def test_enabled_hosted_configuration_reports_missing_installation(self):
+        with patch.dict(os.environ, {
+            "APP_NAME": str(uuid4()),
+            "MAINSEQUENCE_ORGANIZATION_ENVIRONMENT_UID": self.environment_uid,
+            "MAINSEQUENCE_CALLER_ASSERTION_ISSUER": "https://platform.example.test",
+            "MAINSEQUENCE_CALLER_ASSERTION_JWKS_URL": "https://platform.example.test/keys",
+            "ERP_GOOGLE_CONTACTS_CONNECTOR_ENABLED": "1",
+        }, clear=True):
+            app = hosted_app()
+            app.build_middleware_stack()
+        config = next(route for route in app.routes if route.path == "/api/connector/v1/configuration/")
+        response = config.endpoint(None)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertEqual(json.loads(response.body)["bindings"], [])
+        self.assertIn("setup_required", json.loads(response.body))
+        self.assertEqual(len(config.dependant.dependencies), 1)
+        self.assertNotIn("/api/connector/v1/oauth/start/", app.openapi()["paths"])
+
 
 class HostedMigrationTests(unittest.TestCase):
     def setUp(self):

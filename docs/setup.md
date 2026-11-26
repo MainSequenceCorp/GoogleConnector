@@ -7,10 +7,10 @@ You need access to the Google Cloud project and the Main Sequence Environment th
 
 ## Steps
 
-1. Provision GoogleConnector with the approved CRM and ERP Settings bindings for the Environment.
+1. Provision the connector installation and the approved CRM and ERP Settings bindings in the Environment. Configure the installation UID, CRM release and workload UIDs, and ERP Settings release UID on GoogleConnector.
 2. In Google Cloud, enable the People API, Gmail API and Google Calendar API. Create a Web OAuth client and register the exact callback on GoogleConnector, including the final slash. The hosted callback path is `/integrations/google-workspace/oauth/callback/`.
 3. Configure the approved Google OAuth scopes and audience. Gmail read access is a restricted scope. Complete the applicable Google review and Workspace administrator approval for the intended audience.
-4. Provision the Web client ID, secret and redirect in GoogleConnector's encrypted OAuth client table using the connector's operator procedure.
+4. Provision the Web client ID, secret and redirect in GoogleConnector's encrypted OAuth client table using the connector's operator procedure. The API needs access to the installation's `GOOGLE_CONNECTOR_DATA_KEY` encryption keyring.
 5. In ERP **Settings → Connectors**, turn on the Google Workspace installation. Have a test user grant access in Google and finish a review in the connector.
 
 ## Expected result

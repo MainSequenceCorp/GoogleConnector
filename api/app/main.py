@@ -47,7 +47,7 @@ from src.pilot import (
     ResolvedContact,
 )
 from src.provider_http import ProviderReadError
-from src.runtime import GMAIL_CORRESPONDENTS, WorkspaceSources
+from src.runtime import GMAIL_CORRESPONDENTS, WorkspaceSources, hosted_release_uid
 
 CACHE_HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 
@@ -77,7 +77,7 @@ def verified_principal(request: Request) -> Principal:
         person = User.get_requester() or caller
         if (
             UUID(str(request.state.resource_release_uid))
-            != UUID(os.environ["ERP_GOOGLE_CONTACTS_CONNECTOR_RELEASE_UID"])
+            != hosted_release_uid()
         ):
             raise ValueError("Unexpected connector release")
         return Principal(
@@ -352,6 +352,7 @@ def create_app(
     identity: Callable[[Request], Principal] = verified_principal,
     local: bool = False,
     workspace: WorkspaceSources | None = None,
+    setup_required: str | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app):
@@ -418,6 +419,12 @@ def create_app(
                 require_mail_job=None if local else require_jobs,
             )
         )
+    elif setup_required:
+        @app.get("/api/connector/v1/configuration/")
+        def configuration(_: Principal = Depends(identity)) -> JSONResponse:
+            return JSONResponse(
+                {"bindings": [], "setup_required": setup_required}, headers=CACHE_HEADERS
+            )
 
     def callback(request: Request) -> HTMLResponse:
         status_code = 200
@@ -461,9 +468,12 @@ def create_app(
 def hosted_app() -> FastAPI:
     if os.environ.get("ERP_GOOGLE_CONTACTS_CONNECTOR_ENABLED") != "1":
         return create_app()
-    from src.runtime import services
+    from src.runtime import HostedOAuthSetupRequired, MissingOAuthRegistration, services
 
-    pilot, lifecycle, workspace = services(local=False)
+    try:
+        pilot, lifecycle, workspace = services(local=False)
+    except (HostedOAuthSetupRequired, MissingOAuthRegistration):
+        return create_app(setup_required="Ask your administrator to finish setting up Google Workspace for this environment.")
     return create_app(pilot, lifecycle=lifecycle, workspace=workspace)
 
 

@@ -18,6 +18,9 @@ resources:
       automatic_deployment: true
       automatic_redeployment:
         enabled: true
+      env_vars:
+        - name: ERP_GOOGLE_CONTACTS_CONNECTOR_ENABLED
+          value: "1"
       public_ingress:
         - method: GET
           path: /integrations/google-workspace/oauth/callback/

@@ -10,7 +10,7 @@ from uuid import UUID
 
 import httpx
 from metatables import Keyring, configure_local_client, set_keyring_source
-from metatables.models.encryption import keyring_for_secret
+from metatables.models.encryption import EncryptionError, keyring_for_secret
 
 from mainsequence.client import ResourceRelease
 from erp_mail_contracts import ImportResult
@@ -48,6 +48,14 @@ def setting_uuid(name: str) -> UUID:
         return UUID(os.environ[name])
     except (KeyError, ValueError):
         raise RuntimeError(f"{name} must be configured as a UUID") from None
+
+
+def hosted_release_uid() -> UUID:
+    release = setting_uuid("APP_NAME")
+    pin = "ERP_GOOGLE_CONTACTS_CONNECTOR_RELEASE_UID"
+    if os.environ.get(pin) and setting_uuid(pin) != release:
+        raise RuntimeError("Google connector release does not match its hosted runtime")
+    return release
 
 
 def local_origin(name: str) -> str:
@@ -248,6 +256,10 @@ class MissingOAuthRegistration(RuntimeError):
     """The connector has no registered OAuth client for this installation."""
 
 
+class HostedOAuthSetupRequired(RuntimeError):
+    """Required hosted connector settings have yet to be provisioned."""
+
+
 def services(*, local: bool, google_http=None, verify_token=None):
     source = verified_local_source() if local else None
     environment = (
@@ -255,11 +267,25 @@ def services(*, local: bool, google_http=None, verify_token=None):
         if local
         else setting_uuid("MAINSEQUENCE_ORGANIZATION_ENVIRONMENT_UID")
     )
+    if not local and any(not os.environ.get(name) for name in (
+        "ERP_GOOGLE_CONTACTS_INSTALLATION_UID",
+        "ERP_GOOGLE_CONTACTS_CRM_RELEASE_UID",
+        "ERP_GOOGLE_CONTACTS_CRM_WORKLOAD_UID",
+        "ERP_GOOGLE_CONTACTS_SETTINGS_RELEASE_UID",
+    )):
+        raise HostedOAuthSetupRequired("The hosted Google Workspace installation has not been provisioned")
+    installation = setting_uuid("ERP_GOOGLE_CONTACTS_INSTALLATION_UID")
+    store = OAuthStore(environment, installation, local_source=source)
+    registration = store.get_client()
+    if not registration:
+        raise MissingOAuthRegistration(
+            "The connector OAuth application is not registered in private storage"
+        )
     crm_release = setting_uuid("ERP_GOOGLE_CONTACTS_CRM_RELEASE_UID")
     binding = Binding(
         key=BINDING,
         environment_uid=environment,
-        installation_uid=setting_uuid("ERP_GOOGLE_CONTACTS_INSTALLATION_UID"),
+        installation_uid=installation,
         destination_release_uid=crm_release,
         destination_workload_uid=(
             crm_release
@@ -292,15 +318,14 @@ def services(*, local: bool, google_http=None, verify_token=None):
         material = configured_key()
         configure_local_keyring(material)
     else:
-        keyring = keyring_for_secret(KEY_SECRET)
+        try:
+            keyring = keyring_for_secret(KEY_SECRET)
+        except EncryptionError as exc:
+            if exc.code not in {"secret_missing", "secret_unavailable"}:
+                raise
+            raise HostedOAuthSetupRequired("The hosted Google Workspace keyring is unavailable") from exc
         material = keyring.keys[keyring.active]
     key = hmac.digest(material, b"google-connector:contacts-claim:v1", "sha256")
-    store = OAuthStore(environment, binding.installation_uid, local_source=source)
-    registration = store.get_client()
-    if not registration:
-        raise MissingOAuthRegistration(
-            "The connector OAuth application is not registered in private storage"
-        )
     provider = google_http if google_http is not None else http
     config = OAuthConfig.from_values(
         client_id=store.private_value(client, registration, "client_id"),
@@ -359,7 +384,7 @@ def services(*, local: bool, google_http=None, verify_token=None):
         ),
         gmail_reads=GmailReleaseReads(
             binding, lifecycle, gmail,
-            release_uid=setting_uuid("ERP_GOOGLE_CONTACTS_CONNECTOR_RELEASE_UID"),
+            release_uid=setting_uuid("ERP_GOOGLE_CONTACTS_CONNECTOR_RELEASE_UID") if local else hosted_release_uid(),
             public_key=os.environ.get("ERP_GOOGLE_CONNECTOR_REQUEST_PUBLIC_KEY", "").replace("\\n", "\n"),
             sealing_key=hmac.digest(material, b"google-connector:gmail-review:v1", "sha256"),
         ),
