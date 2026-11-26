@@ -12,6 +12,8 @@ from api.app.main import hosted_app
 from erp_connector_base import migrations, registration
 from jobs import migrate, register_connector
 from src.google_oauth import CALLBACK
+from src.oauth_migrations import migration
+from src.oauth_models import NAMESPACE
 
 
 class DeploymentHookTests(unittest.TestCase):
@@ -132,6 +134,9 @@ class HostedMigrationTests(unittest.TestCase):
             "bootstrap": {"active": True, "status": "ready"},
             "data_source": {"uid": self.source_uid},
         }
+
+    def test_provider_declares_data_access_for_google_branch_workloads(self):
+        self.assertEqual(migration.branch_access, {NAMESPACE: "data_writer"})
 
     def test_migration_uses_the_ready_hosted_data_source_without_a_pin(self):
         with (

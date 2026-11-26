@@ -98,6 +98,8 @@ The registration Job reports its own site release, revision and origin to ERP af
 
 Every push to `main` starts the Production deployment. Push from a GitHub account linked to a Main Sequence member who can grant the workflow access to MetaTables and MainSequenceCRMAPI.
 
+The MetaTables migration Job reconciles `data_writer` on `erp-connector-google-workspace` for workloads on its own repository branch after it finalizes the table catalog. This covers the Google API's catalog checks and runtime reads and writes. The API deployment and worker readiness checks follow that migration.
+
 Main Sequence DevTools configures a repository deploy key that GitHub attributes to the management bot. Check the default SSH identity with `ssh -T git@github.com`. If it is the linked account, publish the approved commit with `git -c core.sshCommand=ssh push origin main`.
 
 Before pushing, verify that the serving ERP API accepts `job_run_uid` on the connector deployment endpoint. Check that the workflow for the pushed commit completed the migration, API and site deployments, ERP registration, and both worker checks.

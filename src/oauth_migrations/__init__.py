@@ -23,4 +23,5 @@ migration = build_metatable_migration_provider(
     target_metadata=Base.metadata,
     alembic_registry=registry,
     metatable_models=build_metatable_model_registry(list(MODELS), base=Base),
+    branch_access={NAMESPACE: "data_writer"},
 )
